@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5-3 電場與庫侖定律｜互動學習</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang TC","Noto Sans TC",sans-serif;background:#f4f1ea;color:#263238}
+header{background:#1aa260;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{margin:0;font-size:22px}
+#steps{display:flex;gap:6px}
+#steps span{width:34px;height:34px;border-radius:50%;background:#ffffff44;display:flex;align-items:center;justify-content:center;font-weight:bold;cursor:pointer}
+#steps span.on{background:#fff;color:#1aa260}#steps span.done{background:#a5d6a7;color:#1b5e20}
+main{max-width:1180px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr 360px;gap:18px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.stage{background:#fdfaf3;border-radius:14px;box-shadow:0 2px 10px #0001;overflow:hidden}
+canvas{width:100%;display:block;touch-action:none}
+.panel{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px #0001}
+.panel h2{margin:0 0 6px;color:#1aa260}
+.analogy{background:#fff8e1;border-left:5px solid #ffb300;padding:10px 12px;border-radius:6px;margin:12px 0}
+.task{background:#e8f5e9;border-left:5px solid #1aa260;padding:10px 12px;border-radius:6px;margin:12px 0}
+.fb{min-height:24px;font-weight:bold;margin:8px 0}
+.ok{color:#2e7d32}.no{color:#c62828}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:#eceff1;margin:3px}
+button.pri{background:#1aa260;color:#fff}button:disabled{opacity:.4;cursor:default}
+label{display:block;margin:10px 0 2px;font-weight:bold}input[type=range]{width:100%}
+.nav{display:flex;justify-content:space-between;margin-top:16px}
+.opt{display:block;width:100%;text-align:left;margin:6px 0}
+.formula{font-size:22px;text-align:center;background:#f5f5f5;border-radius:8px;padding:8px;margin:10px 0}
+</style></head><body>
+<header><h1>⚡ 5-3 電場與庫侖定律｜一步步建立觀念</h1><div id="steps"></div></header>
+<main>
+ <div class="stage"><canvas id="cv" width="800" height="560"></canvas></div>
+ <div class="panel"><div id="content"></div>
+  <div class="fb" id="fb"></div>
+  <div class="nav"><button id="prev">← 上一步</button><button id="next" class="pri" disabled>下一步 →</button></div></div>
+</main>
+<script src="common.js"></script>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=800,H=560;
+const $=id=>document.getElementById(id);
+let step=0,done=new Set(),state={};
+function ok(msg){ $('fb').className='fb ok'; $('fb').textContent='✔ '+msg; done.add(step); $('next').disabled=false; renderSteps(); }
+function no(msg){ $('fb').className='fb no'; $('fb').textContent='✘ '+msg; }
+function pos(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]; }
+
+const STEPS=[
+// 1 放電荷
+{ html:`<h2>第 1 步：電荷與電力線</h2>
+ <div class="analogy">💦 正電荷像<b>灑水器</b>（往外噴），負電荷像<b>排水孔</b>（往內流）。</div>
+ <div class="task">任務：點下方按鈕放入電荷，再<b>拖曳</b>它看看電力線怎麼跟著動。兩種電荷都試試！</div>
+ <button onclick="addQ(1)">＋ 放正電荷</button><button onclick="addQ(-1)">－ 放負電荷</button><button onclick="state.ch=[];state.tried=new Set()">清除</button>
+ <p>滑鼠移到畫面上，會出現<span style="color:#e53935">紅色箭頭</span>表示該點電場的方向與強弱。</p>`,
+ init(){ state={ch:[],tried:new Set()}; },
+ draw(){ fieldScene(state.ch); probe(state.ch); if(!state.ch.length) hint('先按右邊的按鈕放入電荷'); } },
+// 2 兩電荷
+{ html:`<h2>第 2 步：兩個電荷在一起</h2>
+ <div class="analogy">🛣️ 電力線<b>永不相交</b>：一個路口不可能同時叫你往東又往西。</div>
+ <div class="task">切換三種組合，觀察電力線形狀。全部看過後回答問題。</div>
+ <button onclick="pair(1,-1)">＋ －</button><button onclick="pair(1,1)">＋ ＋</button><button onclick="pair(-1,-1)">－ －</button>
+ <p id="q2" style="display:none"><b>問：哪一組的電力線是「從一個電荷出發，結束於另一個電荷」？</b><br>
+ <button onclick="ans2(1)">＋ －</button><button onclick="ans2(2)">＋ ＋</button><button onclick="ans2(3)">－ －</button></p>`,
+ init(){ state={seen:new Set()}; pair(1,-1); },
+ draw(){ fieldScene(state.ch); } },
+// 3 找最強處
+{ html:`<h2>第 3 步：哪裡電場最強？</h2>
+ <div class="analogy">🚃 電力線越<b>密</b>，電場越<b>強</b>，就像越擠的車廂壓力越大。</div>
+ <div class="task">畫面上有三個圓圈 A、B、C。<b>點選</b>你認為電場最強的位置。</div>`,
+ init(){ state={ch:[{x:300,y:280,q:1}],pts:[['A',360,250],['B',560,420],['C',740,110]]}; state.lines=fieldLines(state.ch,20,W,H); },
+ draw(){ drawLines(ctx,state.lines); drawCharge(ctx,300,280,1);
+   for(const [n,x,y] of state.pts){ ctx.strokeStyle='#ff9800';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,26,0,7);ctx.stroke(); label(n,x,y-40); } },
+ click(x,y){ for(const [n,px,py] of state.pts) if(Math.hypot(x-px,y-py)<30){ n==='A'?ok('答對！A 離電荷最近、電力線最密，所以電場最強。'):no(`${n} 的電力線比較稀疏喔，再找找看線最擠的地方。`); } } },
+// 4 雨中撐傘
+{ html:`<h2>第 4 步：電通量 ψ 與電通密度 D</h2>
+ <div class="analogy">☂️ 傘接到的雨絲總數＝<b>電通量 ψ</b>；每平方公尺接到的雨絲＝<b>電通密度 D</b>。</div>
+ <label>傘的寬度（面積 A）：<span id="va"></span> m²</label><input type="range" id="ra" min="1" max="6" value="3">
+ <label>雨的密度（電通密度 D）：<span id="vd"></span> 條/m²</label><input type="range" id="rd" min="1" max="5" value="2">
+ <label>傘的傾斜角度：<span id="vt"></span>°</label><input type="range" id="rt" min="0" max="80" value="0">
+ <div class="formula">ψ ＝ D × A（垂直部分）＝ <b id="vpsi"></b> C</div>
+ <div class="formula">D ＝ ψ ／ A</div>
+ <div class="task">任務：把傘<b>傾斜到 60° 以上</b>，看看接到的線發生什麼變化。</div>`,
+ init(){ state={}; ['ra','rd','rt'].forEach(k=>$(k).oninput=upd4); upd4(); },
+ draw(){ const A=+$('ra').value,D=+$('rd').value,t=+$('rt').value*Math.PI/180;
+   const half=A*35, n=Math.round(D*W/70), ux=400, uy=300; let hit=0;
+   for(let i=0;i<n;i++){ const x=(i+.5)*W/n, ex=Math.abs(x-ux)<half*Math.cos(t);
+     if(ex) hit++; ctx.strokeStyle=ex?C.line:'#bbdefb'; ctx.lineWidth=ex?3:2;
+     ctx.beginPath(); ctx.moveTo(x,20); ctx.lineTo(x, ex? uy+Math.tan(t)*(x-ux)-6 : H-20); ctx.stroke(); arrowHead(ctx,x,0,x,ex?uy+Math.tan(t)*(x-ux)-6:H-20); }
+   ctx.save(); ctx.translate(ux,uy); ctx.rotate(t);
+   ctx.fillStyle='#ffb74d'; ctx.beginPath(); ctx.moveTo(-half,6); ctx.quadraticCurveTo(0,-70,half,6); ctx.closePath(); ctx.fill();
+   ctx.strokeStyle='#5d4037'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(0,-20); ctx.lineTo(0,160); ctx.stroke(); ctx.restore();
+   label(`接到 ${hit} 條`,120,40); } },
+// 5 庫侖實驗室
+{ html:`<h2>第 5 步：庫侖實驗室</h2>
+ <div class="analogy">🔦 手電筒退後 2 倍，光散到 4 倍面積 → 亮度剩 1/4。這就是「與距離平方成反比」。</div>
+ <label>Q：<span id="vQ"></span> μC</label><input type="range" id="rQ" min="-4" max="4" step="1" value="2">
+ <label>q：<span id="vq"></span> μC</label><input type="range" id="rq" min="-4" max="4" step="1" value="-2">
+ <label>距離 r：<span id="vr"></span> m</label><input type="range" id="rr" min="0.1" max="0.4" step="0.05" value="0.2">
+ <div class="formula">F ＝ K × Q × q ／ r²<br>＝ <b id="vF"></b> N（<span id="vT"></span>）</div>
+ <div class="task">任務：先記下 F，再把 <b>r 變成原來的 2 倍</b>（例如 0.1→0.2 或 0.2→0.4），看看 F 變成幾分之幾。</div>`,
+ init(){ state={log:[]}; ['rQ','rq','rr'].forEach(k=>$(k).oninput=upd5); upd5(); },
+ draw(){ const Q=+$('rQ').value,q=+$('rq').value,r=+$('rr').value;
+   const x1=400-r*900,x2=400+r*900,y=280, F=9e9*Q*q*1e-12/(r*r), L=Math.min(150,Math.abs(F)*12+10);
+   ctx.strokeStyle='#90a4ae';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x1,y+60);ctx.lineTo(x2,y+60);ctx.stroke(); label(`r = ${r} m`,400,y+85);
+   if(Q&&q){ const rep=Q*q>0, s=rep?-1:1;
+     arrow(ctx,x1+s*30*(rep?1:1),y,x1+s*(30+L),y,'#e53935',6); arrow(ctx,x2-s*30,y,x2-s*(30+L),y,'#29a8e0',6); }
+   if(Q) drawCharge(ctx,x1,y,Q,14+Math.abs(Q)*4); else label('Q=0',x1,y);
+   if(q) drawCharge(ctx,x2,y,q,14+Math.abs(q)*4); else label('q=0',x2,y);
+   label('Q',x1,y-50); label('q',x2,y-50); } },
+// 6 測驗
+{ html:`<h2>第 6 步：小測驗</h2><div id="quiz"></div>`,
+ init(){ state={i:0,score:0}; showQ(); },
+ draw(){ ctx.font='120px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(['🔥','💦','🚃','☂️','🔦','🏆'][Math.min(state.i,5)],400,260);
+   label(`得分：${state.score} / 5`,400,420); } }
+];
+
+const QS=[
+ ['電場最像下列哪個生活情境？',['暖爐周圍的熱力範圍','冰箱裡的冷空氣','電線裡流動的水'],0,'想想看：不用碰到，靠近就感覺得到，越近越強。'],
+ ['關於電力線，下列何者「錯誤」？',['由正電荷出發','兩條電力線可以交叉','越密電場越強'],1,'一個路口只能有一個方向，電力線永不相交。'],
+ ['為什麼避雷針要做成尖的？',['比較好看','尖端電力線最密集','比較便宜'],1,'帶電體表面越彎曲，電力線分布越密集。'],
+ ['ψ = 10 C 通過 A = 2 m²，D = ?',['20 C/m²','5 C/m²','12 C/m²'],1,'D ＝ ψ ／ A，像每平方公尺接到幾條雨絲。'],
+ ['兩電荷距離變成 3 倍，靜電力變成？',['3 倍','1/3','1/9'],2,'手電筒原理：距離 3 倍 → 面積 9 倍 → 剩 1/9。']
+];
+function showQ(){ const el=$('quiz'); if(state.i>=QS.length){ el.innerHTML=`<p style="font-size:20px">完成！你答對 <b>${state.score}</b> 題。</p><button onclick="go(0)">從頭複習</button>`; ok('恭喜完成全部關卡！'); return; }
+ const [q,o]=QS[state.i]; el.innerHTML=`<p><b>${state.i+1}. ${q}</b></p>`+o.map((s,j)=>`<button class="opt" onclick="ansQ(${j})">${'ABC'[j]}. ${s}</button>`).join(''); }
+let firstTry=true;
+function ansQ(j){ const [, ,a,h]=QS[state.i]; if(j===a){ if(firstTry) state.score++; firstTry=true; $('fb').className='fb ok'; $('fb').textContent='✔ 答對！'; state.i++; setTimeout(showQ,500); } else { firstTry=false; no('提示：'+h); } }
+
+function addQ(q){ state.ch.push({x:200+Math.random()*400,y:150+Math.random()*260,q}); state.tried.add(q); if(state.tried.size===2) ok('很好！正電荷向外，負電荷向內。拖曳時電力線會跟著改變。'); }
+function pair(a,b){ state.ch=[{x:270,y:280,q:a},{x:530,y:280,q:b}]; state.seen.add(a+','+b); if(state.seen.size===3) $('q2').style.display='block'; }
+function ans2(k){ k===1?ok('沒錯！異性電荷的電力線由＋出發、結束於－；同性電荷的電力線則互相推開。'):no('同性電荷的電力線互相推開，沒有連到另一個電荷喔。'); }
+function upd4(){ const A=+$('ra').value,D=+$('rd').value,t=+$('rt').value; $('va').textContent=A; $('vd').textContent=D; $('vt').textContent=t;
+ $('vpsi').textContent=(D*A*Math.cos(t*Math.PI/180)).toFixed(2); if(t>=60) ok('傘斜了接到的線就變少！只有「垂直穿過」的部分才算電通量。'); }
+function upd5(){ const Q=+$('rQ').value,q=+$('rq').value,r=+$('rr').value, F=9e9*Q*q*1e-12/(r*r);
+ $('vQ').textContent=Q;$('vq').textContent=q;$('vr').textContent=r; $('vF').textContent=Math.abs(F).toFixed(2);
+ $('vT').textContent= !Q||!q?'無作用力': Q*q>0?'同性 → 排斥':'異性 → 吸引';
+ const last=state.log[state.log.length-1]; state.log.push({Q,q,r,F});
+ if(last && last.Q===Q && last.q===q && F && Math.abs(r/last.r-2)<1e-6) ok(`距離 ×2，F 從 ${Math.abs(last.F).toFixed(2)} 變成 ${Math.abs(F).toFixed(2)} N，正好剩 1/4！`);
+ if(last && last.Q===Q && last.q===q && F && Math.abs(last.r/r-2)<1e-6) ok(`距離減半，F 變成 4 倍！反過來也成立。`); }
+
+function fieldScene(ch){ if(!ch||!ch.length) return; const key=JSON.stringify(ch); if(key!==state.key){ state.key=key; state.lines=fieldLines(ch,16,W,H); }
+ drawLines(ctx,state.lines); ch.forEach(c=>drawCharge(ctx,c.x,c.y,c.q)); }
+function probe(ch){ if(!state.mouse||!ch.length) return; const [x,y]=state.mouse,[ex,ey]=field(ch,x,y),m=Math.hypot(ex,ey);
+ const L=Math.min(80,m*60000); arrow(ctx,x,y,x+ex/m*L,y+ey/m*L,'#e53935',3); label(m*60000>40?'強':m*60000>12?'中':'弱',x+12,y-18); }
+function label(s,x,y){ ctx.fillStyle='#263238';ctx.font='bold 22px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s,x,y); }
+function hint(s){ ctx.fillStyle='#90a4ae';ctx.font='24px sans-serif';ctx.textAlign='center';ctx.fillText(s,W/2,H/2); }
+
+let drag=null;
+cv.onpointerdown=e=>{ const [x,y]=pos(e); if(STEPS[step].click) STEPS[step].click(x,y);
+ if(state.ch) drag=state.ch.find(c=>Math.hypot(c.x-x,c.y-y)<30)||null; };
+cv.onpointermove=e=>{ const [x,y]=pos(e); state.mouse=[x,y]; if(drag){ drag.x=x; drag.y=y; } };
+cv.onpointerup=()=>drag=null;
+cv.onpointerleave=()=>{drag=null;state.mouse=null;};
+
+function renderSteps(){ $('steps').innerHTML=STEPS.map((_,i)=>`<span class="${i===step?'on':done.has(i)?'done':''}" onclick="go(${i})">${i+1}</span>`).join(''); }
+function go(i){ step=i; $('content').innerHTML=STEPS[i].html; $('fb').textContent=''; STEPS[i].init(); firstTry=true;
+ $('prev').disabled=i===0; $('next').disabled=!done.has(i); $('next').textContent=i===STEPS.length-1?'完成':'下一步 →'; renderSteps(); }
+$('prev').onclick=()=>go(step-1); $('next').onclick=()=>{ if(step<STEPS.length-1) go(step+1); };
+function loop(){ ctx.fillStyle=C.bg; ctx.fillRect(0,0,W,H); STEPS[step].draw(); requestAnimationFrame(loop); }
+go(0); loop();
+</script></body></html>

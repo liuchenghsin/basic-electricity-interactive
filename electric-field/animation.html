@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>5-3 電場與庫侖定律｜動畫</title>
+<style>
+body{margin:0;background:#1d2228;display:flex;flex-direction:column;align-items:center;font-family:"PingFang TC","Noto Sans TC",sans-serif;color:#eee}
+#wrap{position:relative;width:min(96vw,1280px);aspect-ratio:16/9;margin-top:16px}
+canvas{width:100%;height:100%;border-radius:10px;background:#fdfaf3}
+#sub{position:absolute;left:5%;right:5%;bottom:4%;text-align:center;font-size:clamp(14px,2.1vw,26px);color:#fff;text-shadow:0 0 6px #000,0 0 3px #000;line-height:1.4}
+#start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0008;border-radius:10px;cursor:pointer;font-size:32px}
+#bar{display:flex;gap:6px;margin:12px;flex-wrap:wrap;justify-content:center}
+#bar button{background:#37474f;color:#fff;border:0;padding:8px 12px;border-radius:6px;cursor:pointer;font-size:15px}
+#bar button.on{background:#1aa260}
+</style></head><body>
+<div id="wrap"><canvas id="cv" width="1280" height="720"></canvas><div id="sub"></div><div id="start">▶ 點此開始播放</div></div>
+<div id="bar"></div>
+<audio id="au"></audio>
+<script src="common.js"></script>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), au = document.getElementById('au');
+const W = 1280, H = 720;
+const ease = t => t<0?0:t>1?1:t*t*(3-2*t);
+const seg = (p,a,b) => ease((p-a)/(b-a));
+const TXT = [
+`冬天脫毛衣，啪的一聲，還會冒出小火花；|拿氣球在頭上摩擦一下，頭髮就被吸了起來。|奇怪，明明沒有碰到，力量是怎麼傳過去的？|今天我們就來看看這個看不見的力量——電場。`,
+`想像房間裡有一台暖爐，你不用碰到它，|靠近就會覺得熱，而且越靠近越熱。|暖爐的熱影響得到的範圍，就像電荷周圍的電場。|課本是這樣說的：|帶電體的電力影響得到的空間，就叫做電場。|電荷越近，電場越強；越遠，就越弱。`,
+`電場看不到，所以科學家法拉第想了一個辦法：|用線把它畫出來，這就是電力線。|電力線並不是真的存在，它是一種幫助我們理解的工具。|正電荷就像灑水器，電力線從它身上向外噴出去；|負電荷就像排水孔，電力線全部往它身上流進來。|箭頭的方向，就代表電場的方向。`,
+`電力線有四個重要的特性。|第一，電力線從正電荷出發，結束在負電荷，|就像水從灑水器噴出、流進排水孔，有起點也有終點。|第二，電力線永遠不會交叉。|因為空間中的每一點，電場只會有一個方向，|就像一個路口不可能同時叫你往東又往西。|第三，電力線越密的地方，電場越強，|就像越擠的車廂，壓力越大。|第四，帶電體表面越彎、越尖的地方，電力線越密集，|這也是避雷針要做成尖尖的原因。|另外你會發現，兩個同樣的電荷靠近時，電力線會互相推開；|而在兩片平行的金屬板之間，電力線會變得又整齊又平均。`,
+`下雨的時候撐一把傘，傘面接住的雨絲總數，|就像電通量，符號是 ψ，單位是庫侖。|一個電荷帶多少電量，它發出的電通量就是多少，|也就是 Q ＝ ψ。|那如果想知道雨下得有多大呢？|就要看每一平方公尺接到多少雨絲，|這就是電通密度 D，等於電通量除以面積，|單位是庫侖每平方公尺。|注意，如果把傘斜著拿，接到的雨會變少，|所以我們只計算垂直穿過面積的部分。`,
+`1785 年，法國科學家庫侖發現：|兩個帶電的物體之間，同性會互相排斥，異性會互相吸引，|這個力叫做靜電力。|那力有多大呢？|第一，兩個電荷的電量越大，力越大，|電量變成兩倍，力也變成兩倍。|第二，距離越遠，力變小得很快。|距離變成兩倍，力只剩四分之一。|這就像手電筒照牆壁，退後兩倍的距離，|光會散到四倍大的面積，所以亮度只剩四分之一。|這就是「與距離平方成反比」。|寫成公式就是：F ＝ K × Q × q ÷ r²。|K 叫做庫侖常數，在真空或空氣中大約是 9 × 10⁹。`,
+`最後幫你整理一下：|電場，就像暖爐的熱力範圍；|電力線，就像從灑水器噴出、流進排水孔的水流，|永不交叉，越密越強；|電通量是傘接到的雨，電通密度是每平方公尺接到的雨；|庫侖定律告訴我們，電量越大力越大，|距離加倍，力就剩四分之一。|下次頭髮被氣球吸起來的時候，|你就知道，那是電場在作用喔！`
+].map(s => s.split('|'));
+const TITLES = ['開場','電場＝暖爐','電力線＝灑水器','電力線四特性','電通量＝雨中撐傘','庫侖定律','重點回顧'];
+
+// 字幕依字數比例分配時間
+function subAt(i, p) {
+  const L = TXT[i], tot = L.reduce((a,s)=>a+s.length,0); let acc = 0;
+  for (const s of L) { acc += s.length; if (p*tot <= acc) return s; } return L[L.length-1];
+}
+function title(t, sub) {
+  ctx.fillStyle = C.ink; ctx.font = 'bold 40px sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top';
+  ctx.fillText(t, 40, 30);
+  if (sub) { ctx.font = '24px sans-serif'; ctx.fillStyle='#607d8b'; ctx.fillText(sub, 42, 80); }
+}
+function txt(s, x, y, size=30, color=C.ink, align='center') {
+  ctx.fillStyle=color; ctx.font=`bold ${size}px sans-serif`; ctx.textAlign=align; ctx.textBaseline='middle'; ctx.fillText(s,x,y);
+}
+function card(x,y,w,h,fill='#fff') {
+  ctx.fillStyle=fill; ctx.strokeStyle='#cfd8dc'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.roundRect(x,y,w,h,16); ctx.fill(); ctx.stroke();
+}
+function person(x, y, s=1, hair=0) {
+  ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+  ctx.fillStyle='#ffcc80'; ctx.beginPath(); ctx.arc(0,-60,28,0,7); ctx.fill();
+  ctx.strokeStyle='#4e342e'; ctx.lineWidth=4;
+  for (let i=-3;i<=3;i++){ ctx.beginPath(); ctx.moveTo(i*7,-84); ctx.quadraticCurveTo(i*9+hair*i*2,-100-hair*40,i*8+hair*i*4,-110-hair*70); ctx.stroke(); }
+  ctx.fillStyle='#5c6bc0'; ctx.beginPath(); ctx.roundRect(-26,-30,52,70,12); ctx.fill();
+  ctx.fillStyle='#263238'; ctx.beginPath(); ctx.arc(-9,-62,3,0,7); ctx.arc(9,-62,3,0,7); ctx.fill();
+  ctx.restore();
+}
+
+const lines1 = fieldLines([{x:640,y:390,q:1}], 16);
+const linesNeg = fieldLines([{x:640,y:390,q:-1}], 16);
+const linesPN = fieldLines([{x:470,y:400,q:1},{x:810,y:400,q:-1}], 18);
+const linesPP = fieldLines([{x:500,y:400,q:1},{x:780,y:400,q:1}], 14);
+
+const SCENES = [
+ // 0 開場
+ (p,T) => {
+   const b = seg(p,.3,.55);
+   person(400, 470, 1.6, b);
+   // 氣球
+   const bx = 400+ (1-b)*220, by = 230 - b*30;
+   ctx.fillStyle='#ef5350'; ctx.beginPath(); ctx.ellipse(bx,by,55,68,0,0,7); ctx.fill();
+   ctx.strokeStyle='#999'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(bx,by+68); ctx.quadraticCurveTo(bx+20,by+140,bx-10,by+200); ctx.stroke();
+   if (p<.3) for (let i=0;i<6;i++){ const a=T*8+i; txt('⚡',820+Math.cos(a)*60,300+Math.sin(a*1.3)*60,40,'#ffb300'); }
+   if (p>.55) { txt('明明沒碰到…', 870, 300, 48); txt('為什麼會被吸過去？', 870, 370, 48, '#e53935'); }
+   if (p>.8) txt('答案：電場', 870, 470, 56, C.line);
+ },
+ // 1 暖爐
+ (p,T) => {
+   title('電場 ＝ 暖爐的熱力範圍', '靠近才感覺得到，越近越強');
+   const morph = seg(p,.5,.65), cx=640, cy=400;
+   for (let r=320;r>0;r-=8){ const a=(1-r/320)*.5;
+     ctx.fillStyle = morph<1? `rgba(255,${120+r/3|0},40,${a*(1-morph)})` : 'transparent';
+     ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.fill();
+     ctx.fillStyle=`rgba(229,57,53,${a*morph*.6})`; ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.fill(); }
+   if (morph<1){ ctx.globalAlpha=1-morph; ctx.fillStyle='#795548'; ctx.fillRect(cx-40,cy-60,80,120);
+     for(let i=0;i<4;i++){ctx.fillStyle='#ff7043';ctx.fillRect(cx-30,cy-45+i*28,60,10);} ctx.globalAlpha=1; }
+   if (morph>0){ ctx.globalAlpha=morph; drawCharge(ctx,cx,cy,1,32); ctx.globalAlpha=1; }
+   const walk = seg(p,.05,.45), px = 1180 - walk*380;
+   person(px, 520, 1);
+   const d = Math.abs(px-cx), val = Math.round(15 + 2400/(d/10)**1.2);
+   card(px+40,360,150,60); txt((morph>.5?'電場 ':'')+(morph>.5? (val/10).toFixed(1):val+'°C'), px+115, 390, 26, '#d84315');
+   if (p>.8) { card(60,560,420,110,'#fff8e1'); txt('電荷越近 → 電場越強',270,595,28); txt('越遠 → 越弱',270,640,28,'#607d8b'); }
+ },
+ // 2 灑水器/排水孔
+ (p,T) => {
+   title('電力線：把看不見的電場「畫」出來', '法拉第 1851 年提出（實際上並不存在）');
+   const a = seg(p,.4,.6), b = seg(p,.66,.82);
+   ctx.save(); ctx.translate(-280*b,0);
+   ctx.globalAlpha = 1; ctx.translate(0,0);
+   const L = lines1.map(l=>l.map(([x,y])=>[x-0,y]));
+   // 水滴 → 電力線
+   for (let i=0;i<16;i++){ const ang=(i+.5)/16*7*.8976, r=((T*120+i*20)%260)+30;
+     ctx.fillStyle=`rgba(33,150,243,${(1-a)*.8})`; ctx.beginPath(); ctx.arc(640+Math.cos(ang)*r,390+Math.sin(ang)*r,6,0,7); ctx.fill(); }
+   if (a<1){ ctx.globalAlpha=1-a; ctx.fillStyle='#78909c'; ctx.fillRect(620,380,40,90); ctx.beginPath(); ctx.arc(640,385,26,0,7); ctx.fill(); ctx.globalAlpha=1; }
+   ctx.globalAlpha=a; drawLines(ctx,L,1); drawCharge(ctx,640,390,1,30); ctx.globalAlpha=1;
+   txt(a<.5?'灑水器：水往外噴':'正電荷：電力線向外', 640, 640, 30, C.ink);
+   ctx.restore();
+   if (b>0){ ctx.save(); ctx.globalAlpha=b; ctx.translate(280,0);
+     const c = seg(p,.82,.9);
+     if (c<1){ ctx.globalAlpha=b*(1-c); ctx.fillStyle='#90a4ae'; ctx.beginPath(); ctx.arc(640,390,34,0,7); ctx.fill();
+       ctx.strokeStyle='#455a64'; ctx.lineWidth=4; for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(620,390+i*9);ctx.lineTo(660,390+i*9);ctx.stroke();} ctx.globalAlpha=b; }
+     for (let i=0;i<16;i++){ const ang=(i+.5)/16*6.283, r=290-((T*120+i*20)%260);
+       ctx.fillStyle=`rgba(33,150,243,${(1-c)*.8})`; ctx.beginPath(); ctx.arc(640+Math.cos(ang)*r,390+Math.sin(ang)*r,6,0,7); ctx.fill(); }
+     ctx.globalAlpha=b*c; drawLines(ctx,linesNeg,1); drawCharge(ctx,640,390,-1,30);
+     ctx.globalAlpha=b; txt(c<.5?'排水孔：水往內流':'負電荷：電力線指向它', 640, 640, 30); ctx.restore(); }
+   if (p>.9) { card(390,100,500,60,'#e8f5e9'); txt('箭頭方向 ＝ 電場方向',640,130,30,C.line); }
+ },
+ // 3 四特性
+ (p,T) => {
+   const k = p<.27?0: p<.5?1: p<.68?2: p<.86?3:4;
+   const names=['① 由正出發，結束於負（開放曲線）','② 電力線永不相交','③ 越密集 → 電場越強','④ 表面越尖 → 越密集','補充：同性相推、平行板均勻'];
+   title('電力線的四個特性', names[k]);
+   if (k===0){ drawLines(ctx,linesPN,seg(p,.02,.2)); drawCharge(ctx,470,400,1,30); drawCharge(ctx,810,400,-1,30);
+     txt('灑水器 → 排水孔：有頭有尾',640,670,28,'#607d8b'); }
+   if (k===1){ const q=seg(p,.29,.4);
+     arrow(ctx,340,250,340+300*q,250+150*q,C.line,4); arrow(ctx,940,250,940-300*q,250+150*q,C.line,4);
+     if (q>=1){ txt('✕',640,400,120,'#e53935'); txt('同一點只能有一個方向',640,560,34); txt('就像路口不能同時叫你往東又往西',640,610,26,'#607d8b'); } }
+   if (k===2){ drawLines(ctx,lines1,1); drawCharge(ctx,640,390,1,30);
+     const z=seg(p,.53,.6);
+     ctx.strokeStyle='#e53935';ctx.lineWidth=4;ctx.beginPath();ctx.arc(640,390,90,0,7);ctx.stroke();
+     txt('密 → 強',640,270,30,'#e53935');
+     ctx.strokeStyle='#90a4ae';ctx.beginPath();ctx.arc(1000,620,60,0,7);ctx.stroke(); txt('疏 → 弱',1000,530,28,'#607d8b');
+     if(z>0){ card(60,140,300,120,'#fff3e0'); txt('🚃 越擠的車廂',210,180,28); txt('壓力越大',210,225,26,'#607d8b'); } }
+   if (k===3){
+     // 尖端：避雷針
+     const tip=[640,180]; ctx.fillStyle='#b0bec5'; ctx.beginPath(); ctx.moveTo(600,600); ctx.lineTo(640,180); ctx.lineTo(680,600); ctx.fill();
+     for(let i=0;i<22;i++){ const a=-Math.PI*.95+i/21*Math.PI*.9; const r=i>7&&i<14?0:0;
+       const x0=tip[0]+Math.cos(a)*8, y0=tip[1]+Math.sin(a)*8+ (Math.abs(i-10.5)>5?120:0);
+       arrow(ctx,x0,y0,x0+Math.cos(a)*170*seg(p,.69,.75),y0+Math.sin(a)*170*seg(p,.69,.75),C.line,2.5);}
+     txt('⚡ 避雷針做成尖的',980,400,34,'#f57c00'); txt('尖端電力線最密集',980,450,26,'#607d8b'); }
+   if (k===4){ ctx.save(); ctx.translate(-300,0); ctx.scale(1,1);
+     ctx.translate(150,100); ctx.scale(.75,.75); drawLines(ctx,linesPP,1); drawCharge(ctx,500,400,1,28); drawCharge(ctx,780,400,1,28); ctx.restore();
+     txt('同性：互相推開',490,640,28);
+     ctx.fillStyle='#9e9e9e'; ctx.fillRect(820,220,360,20); ctx.fillRect(820,560,360,20);
+     for(let i=0;i<6;i++){ const x=850+i*60; drawCharge(ctx,x,230,1,13); drawCharge(ctx,x,570,-1,13); arrow(ctx,x,250,x,550,C.line,2.5); }
+     txt('平行板：整齊又均勻',1000,640,28); }
+ },
+ // 4 雨中撐傘
+ (p,T) => {
+   title('電通量 ψ 與 電通密度 D', '雨中撐傘');
+   const heavy = p>.45 && p<.85 ? 1.8 : 1, tilt = seg(p,.85,.93)*0.9;
+   const n = Math.round(24*heavy), ux=640, uy=380, half=170;
+   let hit=0;
+   for (let i=0;i<n;i++){ const x = 260 + i*(760/n); const y0=((T*260+i*53)%300)+120;
+     const ex = Math.abs(x-ux) < half*Math.cos(tilt);
+     if (ex) hit++;
+     ctx.strokeStyle=ex?C.line:'#90caf9'; ctx.lineWidth=ex?3:2;
+     ctx.beginPath(); ctx.moveTo(x,120); ctx.lineTo(x, ex? uy-10 : 660); ctx.stroke();
+     if (!ex){ ctx.fillStyle='#90caf9'; ctx.beginPath(); ctx.arc(x,(y0*1.7)%540+120,4,0,7); ctx.fill(); } }
+   ctx.save(); ctx.translate(ux,uy); ctx.rotate(tilt);
+   ctx.fillStyle='#ffb74d'; ctx.beginPath(); ctx.moveTo(-half,10); ctx.quadraticCurveTo(0,-110,half,10); ctx.closePath(); ctx.fill();
+   ctx.strokeStyle='#5d4037'; ctx.lineWidth=6; ctx.beginPath(); ctx.moveTo(0,-30); ctx.lineTo(0,200); ctx.stroke(); ctx.restore();
+   card(950,140,300,140); txt(`接到的線：${hit} 條`,1100,180,26); txt('＝ 電通量 ψ（C）',1100,230,24,C.line);
+   if (p>.45){ card(950,300,300,110,'#e8f5e9'); txt('每 m² 的條數',1100,335,24); txt('＝ 電通密度 D',1100,375,26,'#2e7d32'); }
+   if (p>.62){ card(60,560,360,110,'#fff8e1'); txt('D ＝ ψ ／ A',240,600,40); txt('單位 C/m²',240,645,24,'#607d8b'); }
+   if (p>.85){ txt('斜著拿 → 只算垂直穿過的部分',640,690,28,'#e53935'); }
+   if (p>.15&&p<.45){ card(60,560,360,90,'#e3f2fd'); txt('Q ＝ ψ',240,605,40,'#1565c0'); }
+ },
+ // 5 庫侖定律
+ (p,T) => {
+   title('庫侖定律（1785）', '同性相斥、異性相吸');
+   if (p<.25){
+     const s=seg(p,.05,.2);
+     drawCharge(ctx,420,280,1,30); drawCharge(ctx,640,280,1,30);
+     arrow(ctx,390,280,390-80*s-10,280,'#e53935',8); arrow(ctx,670,280,670+80*s+10,280,'#e53935',8); txt('同性：排斥',530,370,30);
+     drawCharge(ctx,420,520,1,30); drawCharge(ctx,760,520,-1,30);
+     arrow(ctx,455,520,455+90*s+10,520,'#e53935',8); arrow(ctx,725,520,725-90*s-10,520,'#29a8e0',8); txt('異性：吸引',590,610,30);
+     return;
+   }
+   let Q=1, r=1;
+   if (p>.33&&p<.48) Q = 1+seg(p,.36,.42);
+   if (p>=.48) r = 1+seg(p,.5,.58);
+   if (p>.83) { Q=1; r=1; }
+   const F = Q/(r*r), x1=380, x2=380+260*r;
+   drawCharge(ctx,x1,300,1,24+6*(Q-1)*2); drawCharge(ctx,x2,300,-1,24);
+   arrow(ctx,x1+30,300,x1+30+90*F+10,300,'#e53935',7); arrow(ctx,x2-30,300,x2-30-90*F-10,300,'#29a8e0',7);
+   ctx.strokeStyle='#607d8b'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x1,370); ctx.lineTo(x2,370); ctx.stroke(); txt(`r ＝ ${r.toFixed(1)}`, (x1+x2)/2, 395, 24,'#607d8b');
+   card(980,150,250,140); txt(`Q × ${Q.toFixed(1)}`,1105,190,28); txt(`F × ${F.toFixed(2)}`,1105,245,34,'#e53935');
+   if (p>.62&&p<.83){ // 手電筒
+     ctx.fillStyle='#455a64'; ctx.fillRect(140,500,70,40);
+     const d=seg(p,.65,.72);
+     ctx.fillStyle='rgba(255,235,59,.55)'; ctx.beginPath(); ctx.moveTo(210,505); ctx.lineTo(560,520-60-60*d); ctx.lineTo(560,520+60+60*d); ctx.lineTo(210,535); ctx.fill();
+     txt(d<.5?'距離 1：亮度 1':'距離 2：面積 4 倍 → 亮度 1/4',800,520,30); }
+   if (p>.83){ card(240,470,800,150,'#fff8e1'); txt('F ＝ K × Q × q ／ r²',640,520,46);
+     txt('K ＝ 9 × 10⁹ N·m²/C²（真空或空氣）',640,585,26,'#607d8b'); }
+ },
+ // 6 回顧
+ (p,T) => {
+   title('重點回顧');
+   const cards=[['🔥','電場','暖爐的熱力範圍'],['💦','電力線','由正到負，永不交叉'],['🚃','越密越強','擠車廂、尖端最密'],['☂️','ψ 與 D','D ＝ ψ ／ A'],['🔦','庫侖定律','F ＝ KQq ／ r²']];
+   cards.forEach((c,i)=>{ const s=seg(p,.08+i*.13,.16+i*.13); if(!s) return;
+     const x=70+i*232; ctx.save(); ctx.globalAlpha=s; ctx.translate(0,(1-s)*40);
+     card(x,200,210,300); txt(c[0],x+105,280,70); txt(c[1],x+105,380,32,C.line); txt(c[2],x+105,440,20,'#455a64'); ctx.restore(); });
+   if (p>.86) txt('頭髮被氣球吸起來 ＝ 電場在作用！',640,600,38,'#e53935');
+ }
+];
+
+let idx=0, playing=false;
+const bar=document.getElementById('bar');
+TITLES.forEach((t,i)=>{ const b=document.createElement('button'); b.textContent=`${i}. ${t}`; b.onclick=()=>go(i); bar.appendChild(b); });
+function go(i){ idx=i; au.src=`audio/s${i}.mp3`; au.play(); playing=true; document.getElementById('start').style.display='none';
+  [...bar.children].forEach((b,j)=>b.classList.toggle('on',j===i)); }
+au.onended=()=>{ if(idx<6) go(idx+1); };
+document.getElementById('start').onclick=()=>go(0);
+cv.onclick=()=>{ if(!playing) return; au.paused?au.play():au.pause(); };
+function frame(){
+  const T=au.currentTime||0, D=au.duration||1, p=Math.min(1,T/D);
+  ctx.fillStyle=C.bg; ctx.fillRect(0,0,W,H);
+  SCENES[idx](p,T);
+  document.getElementById('sub').textContent = playing? subAt(idx,p):'';
+  requestAnimationFrame(frame);
+}
+// 錄影用：直接繪出指定幕、時間的畫面（含字幕）
+window.renderAt=(i,T,D)=>{ const p=Math.min(1,T/D); ctx.fillStyle=C.bg; ctx.fillRect(0,0,W,H); SCENES[i](p,T);
+  const s=subAt(i,p); ctx.font='bold 30px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  const w=ctx.measureText(s).width+40; ctx.fillStyle='rgba(0,0,0,.6)'; ctx.beginPath(); ctx.roundRect(640-w/2,668,w,44,10); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.fillText(s,640,691); };
+if (!location.search.includes('render')) frame();
+</script></body></html>
