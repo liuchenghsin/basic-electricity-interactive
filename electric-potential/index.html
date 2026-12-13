@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5-3-4 電位、5-3-5 帶電金屬球體｜互動練習</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang TC","Noto Sans TC",sans-serif;background:#f4f1ea;color:#263238}
+header{background:#1aa260;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{margin:0;font-size:22px}header a{color:#fff}
+#tabs{display:flex;gap:6px;flex-wrap:wrap}
+#tabs button{background:#ffffff33;color:#fff;font-weight:bold}#tabs button.on{background:#fff;color:#1aa260}
+main{max-width:1180px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr 380px;gap:18px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.stage{background:#fdfaf3;border-radius:14px;box-shadow:0 2px 10px #0001;overflow:hidden}
+canvas{width:100%;display:block;touch-action:none}
+.panel{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px #0001}
+.panel h2{margin:0 0 6px;color:#1aa260}
+.analogy{background:#fff8e1;border-left:5px solid #ffb300;padding:10px 12px;border-radius:6px;margin:12px 0}
+.task{background:#e8f5e9;border-left:5px solid #1aa260;padding:10px 12px;border-radius:6px;margin:12px 0}
+.ok{color:#2e7d32}.no{color:#c62828}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:#eceff1;margin:3px}
+button.pri{background:#1aa260;color:#fff}
+label{display:block;margin:10px 0 2px;font-weight:bold}input[type=range]{width:100%}input[type=text]{font:inherit;padding:6px 10px;border:1px solid #b0bec5;border-radius:8px}
+.formula{font-size:21px;text-align:center;background:#f5f5f5;border-radius:8px;padding:8px;margin:10px 0}
+.q{font-size:19px;line-height:1.7;background:#fafafa;border-radius:10px;padding:14px;margin:10px 0}
+.sol{background:#f1f8e9;border-radius:8px;padding:10px;margin-top:8px;line-height:1.8}
+.score{font-size:20px;font-weight:bold;color:#1aa260}
+small{color:#78909c}
+</style></head><body>
+<header><h1>⛰️ 5-3-4 電位・5-3-5 帶電金屬球體</h1>
+<div id="tabs"></div><div><a href="animation.html">▶ 動畫</a>　<a href="../index.html">首頁</a></div></header>
+<main><div class="stage"><canvas id="cv" width="800" height="560"></canvas></div><div class="panel" id="panel"></div></main>
+<script src="common.js"></script>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=800,H=560,$=id=>document.getElementById(id);
+const K=9e9;
+function txt(s,x,y,size=20,color='#263238',align='center'){ctx.fillStyle=color;ctx.font=`bold ${size}px "PingFang TC",sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function sup(n){ return String(n).split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)]||(c==='-'?'⁻':c)).join(''); }
+function sci(v,d=3){ if(v===0) return '0'; const e=Math.floor(Math.log10(Math.abs(v))); if(e>=-2&&e<5) return (+v.toPrecision(d)).toString(); const m=+(v/10**e).toPrecision(d); return `${m}×10${sup(e)}`; }
+function pos(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]; }
+let draw=()=>{}, onDown=null, onMove=null, onUp=null, mouse=null;
+cv.addEventListener('pointerdown',e=>onDown&&onDown(...pos(e)));
+cv.addEventListener('pointermove',e=>{ mouse=pos(e); onMove&&onMove(...mouse); });
+cv.addEventListener('pointerleave',()=>mouse=null);
+window.addEventListener('pointerup',()=>onUp&&onUp());
+
+const MODES=[
+// ---------- 1 電位地形圖 ----------
+{name:'① 電位地形圖', init(){
+  $('panel').innerHTML=`<h2>電位地形圖</h2>
+  <div class="analogy">⛰️ 電位就像高度：<b style="color:#c62828">正電荷是山</b>，<b style="color:#1565c0">負電荷是坑</b>。電位是純量，各電荷的電位直接相加。</div>
+  <div class="formula">V ＝ K × Q ／ r，V_P ＝ V₁ ＋ V₂ ＋ …</div>
+  <p>🖱️ 拖曳電荷或 P 點；滑鼠移到任何位置可讀出電位。1 格 ＝ 1 m。</p>
+  <div id="qs"></div>
+  <div id="vals" style="line-height:1.8"></div>
+  <div class="task">🎯 任務（範例 5-22）：+6 μC 距 P 點 3 m、−10 μC 距 P 點 5 m 時，V_P ＝ ？　預設位置就是這題，看看結果！<br>
+  再把 −10 μC 改成 +20 μC（立即練習），V_P 變多少？<div id="fb1"></div></div>`;
+  const st={P:{x:650,y:200},cs:[{x:650,y:500,q:6},{x:150,y:200,q:-10}],drag:null};
+  const qs=()=>{ $('qs').innerHTML=st.cs.map((c,i)=>`<label>Q${i+1}：<span>${c.q>0?'+':''}${c.q}</span> μC</label><input type="range" min="-20" max="20" step="1" value="${c.q}" oninput="setQ(${i},this.value)">`).join(''); };
+  window.setQ=(i,v)=>{ st.cs[i].q=+v; qs(); }; qs();
+  onDown=(x,y)=>{ st.drag=[st.P,...st.cs].find(o=>Math.hypot(o.x-x,o.y-y)<26)||null; };
+  onMove=(x,y)=>{ if(st.drag){ st.drag.x=Math.max(15,Math.min(W-15,x)); st.drag.y=Math.max(15,Math.min(H-15,y)); } };
+  onUp=()=>st.drag=null;
+  const Vat=(x,y)=>st.cs.reduce((s,c)=>{ const r=Math.max(.15,Math.hypot(x-c.x,y-c.y)/100); return s+K*c.q*1e-6/r; },0);
+  const img=ctx.createImageData(W/8,H/8); const off=document.createElement('canvas'); off.width=W/8; off.height=H/8;
+  draw=()=>{
+    for(let j=0;j<H/8;j++) for(let i=0;i<W/8;i++){ const v=Vat(i*8+4,j*8+4); const m=Math.min(1,Math.log10(Math.abs(v)/1e3+1)/2.2); const band=(Math.floor(Math.log10(Math.abs(v)+1)*4)%2)?.85:1; const k=(j*W/8+i)*4;
+      if(v>0){ img.data[k]=255; img.data[k+1]=255*(1-m*.8)*band; img.data[k+2]=255*(1-m*.85)*band; } else { img.data[k]=255*(1-m*.85)*band; img.data[k+1]=255*(1-m*.6)*band; img.data[k+2]=255; } img.data[k+3]=255; }
+    off.getContext('2d').putImageData(img,0,0); ctx.imageSmoothingEnabled=true; ctx.drawImage(off,0,0,W,H);
+    ctx.strokeStyle='#0001'; ctx.lineWidth=1; for(let x=0;x<=W;x+=100){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();} for(let y=0;y<=H;y+=100){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+    st.cs.forEach((c,i)=>{ if(c.q){ drawCharge(ctx,c.x,c.y,c.q,18); txt(`${c.q>0?'+':''}${c.q}μC`,c.x,c.y+32,15); ctx.strokeStyle='#607d8b'; ctx.setLineDash([5,5]); ctx.beginPath(); ctx.moveTo(c.x,c.y); ctx.lineTo(st.P.x,st.P.y); ctx.stroke(); ctx.setLineDash([]);
+      txt(`${(Math.hypot(c.x-st.P.x,c.y-st.P.y)/100).toFixed(1)} m`,(c.x+st.P.x)/2+12,(c.y+st.P.y)/2-10,15,'#455a64'); } });
+    ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(st.P.x,st.P.y,8,0,7); ctx.fill(); txt('P',st.P.x+16,st.P.y-14,18);
+    const vs=st.cs.map(c=>{ const r=Math.max(.15,Math.hypot(st.P.x-c.x,st.P.y-c.y)/100); return K*c.q*1e-6/r; }), VP=vs.reduce((a,b)=>a+b,0);
+    $('vals').innerHTML=vs.map((v,i)=>`V${i+1} ＝ ${sci(v)} V`).join('<br>')+`<br><b>V_P ＝ ${sci(VP)} V</b>`+(mouse?`<br><small>滑鼠處：${sci(Vat(...mouse))} V</small>`:'');
+    const d1=Math.hypot(st.P.x-st.cs[0].x,st.P.y-st.cs[0].y), d2=Math.hypot(st.P.x-st.cs[1].x,st.P.y-st.cs[1].y);
+    const geo=Math.abs(d1-300)<8&&Math.abs(d2-500)<8&&st.cs[0].q===6;
+    $('fb1').innerHTML=geo&&st.cs[1].q===-10?'<span class="ok">✔ 1.8×10⁴ ＋（−1.8×10⁴）＝ 0 V：一山一坑剛好抵消！</span>':geo&&st.cs[1].q===20?'<span class="ok">✔ 1.8×10⁴ ＋ 3.6×10⁴ ＝ 5.4×10⁴ V</span>':'';
+    if(mouse&&!st.drag){ txt(`${sci(Vat(...mouse))} V`,mouse[0]+10,mouse[1]-16,15,'#263238','left'); }
+  };
+}},
+// ---------- 2 搬電荷作功 ----------
+{name:'② 搬電荷作功', init(){
+  $('panel').innerHTML=`<h2>搬電荷作功</h2>
+  <div class="analogy">🏢 電位差就像樓層的高度差。往高處搬要花力氣（正功）；往低處走會釋放能量（負功）。</div>
+  <div class="formula">W ＝ q ×（V_終點 − V_起點）</div>
+  <label>A 點電位 V_A：<span id="av"></span> V</label><input type="range" id="va" min="-100" max="100" value="100">
+  <label>B 點電位 V_B：<span id="bv"></span> V</label><input type="range" id="vb" min="-100" max="100" value="20">
+  <label>電荷 q：<span id="qv"></span> C</label><input type="range" id="q" min="1" max="50" value="40">
+  <div><button class="pri" id="ab">從 A 搬到 B</button><button class="pri" id="ba">從 B 搬到 A</button></div>
+  <div id="res" class="formula" style="font-size:18px"></div>
+  <div class="task">🎯 範例 5-24：A ＝ 100 V、B ＝ 20 V、q ＝ 40 C，從 A 搬到 B，功是多少？（預設值就是這題，按按看）</div>`;
+  let mv=null;
+  const go=(from,to)=>{ mv={from,to,t0:performance.now()}; const V={A:+$('va').value,B:+$('vb').value}, q=+$('q').value, Wk=q*(V[to]-V[from]);
+    $('res').innerHTML=`W ＝ ${q} ×（${V[to]} − ${V[from]}）＝ <b style="color:${Wk>=0?'#c62828':'#2e7d32'}">${Wk} J</b><br>${Wk>0?'正功：要對電荷作功（吸收能量）':Wk<0?'負功：電荷釋放能量':'電位相同，不用作功'}`; };
+  $('ab').onclick=()=>go('A','B'); $('ba').onclick=()=>go('B','A');
+  draw=T=>{ const V={A:+$('va').value,B:+$('vb').value}; $('av').textContent=V.A; $('bv').textContent=V.B; $('qv').textContent=$('q').value;
+    const yOf=v=>460-(v+100)*1.9; ctx.strokeStyle='#90a4ae'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(140,yOf(0)); ctx.lineTo(760,yOf(0)); ctx.stroke(); txt('0 V',110,yOf(0),16,'#607d8b');
+    [['A',250,'#c62828'],['B',580,'#1565c0']].forEach(([n,x,c])=>{ const y=yOf(V[n]); ctx.fillStyle='#cfd8dc'; ctx.fillRect(x-70,Math.min(y,yOf(0)),140,Math.abs(yOf(0)-y)); ctx.fillStyle=c; ctx.fillRect(x-80,y-6,160,12); txt(`${n}：${V[n]} V`,x,y-26,20,c); });
+    let px=250, py=yOf(V.A);
+    if(mv){ const f=Math.min(1,(performance.now()-mv.t0)/1500), x0=mv.from==='A'?250:580, x1=mv.to==='A'?250:580; px=x0+(x1-x0)*f; py=yOf(V[mv.from])+(yOf(V[mv.to])-yOf(V[mv.from]))*f;
+      if(f>.2&&V[mv.to]<V[mv.from]) for(let i=0;i<6;i++){ const a=T*3+i; txt('✦',px+Math.cos(a)*40,py-20+Math.sin(a)*30,20,'#ffb300'); } }
+    ctx.fillStyle='#a1887f'; ctx.fillRect(px-22,py-50,44,44); txt(`${$('q').value}C`,px,py-28,14,'#fff');
+    txt('↑ 電位越高',60,90,16,'#607d8b','left');
+  };
+}},
+// ---------- 3 平行板 ----------
+{name:'③ 平行板 E＝V/d', init(){
+  $('panel').innerHTML=`<h2>平行板與等電位面</h2>
+  <div class="analogy">📏 兩板間電場均勻，相同高度的地方電位相同（等電位面），就像大樓的每一層樓。E ＝ V／d 就像坡度。</div>
+  <div class="formula">E ＝ V ／ d</div>
+  <label>兩板電位差 V：<span id="vv"></span> V</label><input type="range" id="v" min="10" max="200" value="120">
+  <label>板距 d：<span id="dv"></span> mm</label><input type="range" id="d" min="1" max="20" value="1">
+  <p>🖱️ 上下拖曳 +q（1 C）。</p><div id="info" style="line-height:1.9"></div>
+  <div class="task">🎯 範例 5-25：V ＝ 120 V、d ＝ 0.1 cm（＝1 mm），E ＝ ？<br>立即練習：V ＝ 20 V、E ＝ 1000 V/m 時，d 要調到幾 mm？<div id="fb3"></div></div>`;
+  let fy=.5, dragging=false; const top=80,bot=480;
+  onDown=(x,y)=>{ if(Math.abs(x-400)<40) dragging=true; }; onMove=(x,y)=>{ if(dragging) fy=Math.max(0,Math.min(1,(y-top)/(bot-top))); }; onUp=()=>dragging=false;
+  draw=()=>{ const V=+$('v').value, dmm=+$('d').value, d=dmm/1000, E=V/d; $('vv').textContent=V; $('dv').textContent=dmm;
+    ctx.fillStyle='#90a4ae'; ctx.fillRect(150,top-16,500,16); ctx.fillRect(150,bot,500,16); txt(`${V} V`,100,top-8,18,'#c62828'); txt('0 V',100,bot+8,18,'#1565c0');
+    for(let i=0;i<8;i++){ const x=180+i*63; arrow(ctx,x,top+4,x,bot-6,'rgba(26,162,96,.6)',3); }
+    for(let i=1;i<5;i++){ const y=top+(bot-top)*i/5; ctx.fillStyle='rgba(129,212,250,.4)'; ctx.fillRect(150,y-5,500,10); txt(`${sci(V*(1-i/5))} V`,710,y,15,'#0277bd'); }
+    const y=top+(bot-top)*fy, Vq=V*(1-fy); drawCharge(ctx,400,y,1,20);
+    $('info').innerHTML=`E ＝ ${V} ／ ${sci(d)} ＝ <b>${sci(E)} V/m</b><br>+q 所在電位：${sci(Vq)} V<br>從下板（0 V）推到這裡要作功：W ＝ 1 × ${sci(Vq)} ＝ ${sci(Vq)} J`;
+    $('fb3').innerHTML=V===120&&dmm===1?'<span class="ok">✔ E ＝ 120 ／ 10⁻³ ＝ 1.2×10⁵ V/m</span>':V===20&&dmm===20?'<span class="ok">✔ d ＝ V／E ＝ 20／1000 ＝ 0.02 m ＝ 20 mm</span>':'';
+    txt(`d ＝ ${dmm} mm`,560,(top+bot)/2,18,'#455a64');
+  };
+}},
+// ---------- 4 金屬球 ----------
+{name:'④ 帶電金屬球', init(){
+  $('panel').innerHTML=`<h2>帶電金屬球體</h2>
+  <div class="analogy">🛗 電荷互相排斥，全部擠到球表面（像擠滿人的電梯）。球內 E ＝ 0、V ＝ 表面電位；球外當成點電荷，距離從球心算。</div>
+  <label>電量 Q：<span id="qv"></span> ×10⁻¹⁰ C</label><input type="range" id="q" min="1" max="10" value="5">
+  <label>半徑 R：<span id="rv"></span> m</label><input type="range" id="R" min="0.5" max="3" step="0.5" value="2">
+  <label>測量點距球心 r：<span id="dv"></span> m</label><input type="range" id="r" min="0" max="8" step="0.5" value="1">
+  <div id="info" class="formula" style="font-size:18px"></div>
+  <div class="task">🎯 範例 5-26 用預設值（Q ＝ 5×10⁻¹⁰ C、R ＝ 2 m）試 r ＝ 1、2、5 m。<br>立即練習：Q ＝ 4、R ＝ 1，試 r ＝ 1、2 m。</div>`;
+  draw=()=>{ const Q=+$('q').value*1e-10, R=+$('R').value, r=+$('r').value; $('qv').textContent=$('q').value; $('rv').textContent=R; $('dv').textContent=r;
+    const E=r<R?0:K*Q/r/r, V=r<R?K*Q/R:K*Q/r, where=r<R?'球內':r===R?'球面':'球外';
+    $('info').innerHTML=`${where}　E ＝ <b>${sci(E)} N/C</b><br>V ＝ <b>${sci(V)} V</b>`;
+    const cx=400, sx=45, g=(y0,h,fn,col,lab,max)=>{ ctx.strokeStyle='#455a64'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(30,y0); ctx.lineTo(770,y0); ctx.moveTo(cx,y0); ctx.lineTo(cx,y0-h-10); ctx.stroke(); txt(lab,cx-20,y0-h,18,col);
+      ctx.strokeStyle=col; ctx.lineWidth=3; ctx.beginPath(); for(let x=-8;x<=8;x+=.02){ const X=cx+x*sx, Y=y0-fn(Math.abs(x))/max*h; x===-8?ctx.moveTo(X,Y):ctx.lineTo(X,Y);} ctx.stroke(); };
+    const Emax=K*Q/R/R, Vmax=K*Q/R;
+    const gr=ctx.createRadialGradient(cx-10,120,5,cx,130,R*sx); gr.addColorStop(0,'#ffe082'); gr.addColorStop(1,'#a1762f'); ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(cx,130,R*sx,0,7); ctx.fill();
+    for(let i=0;i<12;i++){ const a=i/12*Math.PI*2; txt('+',cx+Math.cos(a)*(R*sx-9),130+Math.sin(a)*(R*sx-9),14,'#3e2723'); }
+    ctx.setLineDash([5,5]); ctx.strokeStyle='#90a4ae'; [-R,R].forEach(x=>{ ctx.beginPath(); ctx.moveTo(cx+x*sx,130); ctx.lineTo(cx+x*sx,540); ctx.stroke(); }); ctx.setLineDash([]);
+    g(380,120,x=>x<R?0:K*Q/x/x,'#e53935','E',Emax); g(540,120,x=>x<R?Vmax:K*Q/x,'#1e88e5','V',Vmax);
+    const X=cx+r*sx; ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(X,130,6,0,7); ctx.fill();
+    [[380,E/Emax],[540,V/Vmax]].forEach(([y0,f])=>{ ctx.fillStyle='#ff9800'; ctx.beginPath(); ctx.arc(X,y0-f*120,7,0,7); ctx.fill(); });
+    txt('r（m）',760,395,14,'#607d8b');
+  };
+}},
+// ---------- 5 計算闖關 ----------
+{name:'⑤ 計算闖關', init(){
+  const R=(a,b,s=1)=>Math.round((a+Math.random()*(b-a))/s)*s;
+  const FIX=[
+    {q:'【立即練習 5-21】真空中正電荷 Q，距離 2 公尺處電位為 36 V，Q 為多少庫侖？',a:8e-9,u:'C',s:'Q ＝ V r ／ K ＝ 36 × 2 ／ 9×10⁹ ＝ 8×10⁻⁹ C'},
+    {q:'【立即練習 5-22】同範例 5-22（+6 μC 距 P 3 m），把 −10 μC 改為 +20 μC（距 P 5 m），P 點電位為多少 V？',a:5.4e4,u:'V',s:'V₁ ＝ 1.8×10⁴ V，V₂ ＝ 9×10⁹×20×10⁻⁶／5 ＝ 3.6×10⁴ V，V_P ＝ 5.4×10⁴ V'},
+    {q:'【立即練習 5-23】將 0.05 C 的正電荷從無限遠移到 P 點，作功 20 J，P 點電位為多少 V？',a:400,u:'V',s:'V ＝ W ／ q ＝ 20 ／ 0.05 ＝ 400 V'},
+    {q:'【立即練習 5-24(1)】將 1 C 電荷從 A 移到 B 作功 50 J，已知 V_A ＝ 5 V，V_B 為多少 V？',a:55,u:'V',s:'W ＝ q(V_B − V_A) → 50 ＝ 1 ×（V_B − 5）→ V_B ＝ 55 V'},
+    {q:'【立即練習 5-24(2)】同上題，電荷改為 3 C，從 B 移到 A，需作功多少 J？',a:-150,u:'J',s:'W ＝ q(V_A − V_B) ＝ 3 ×（5 − 55）＝ −150 J'},
+    {q:'【立即練習 5-25】平行板電位差 20 V、電場強度 1000 V/m，兩板距離為多少公尺？',a:0.02,u:'m',s:'d ＝ V ／ E ＝ 20 ／ 1000 ＝ 0.02 m'},
+    {q:'【立即練習 5-26】金屬球 Q ＝ 4×10⁻¹⁰ C、半徑 1 m，距球心 1 m 處的電場強度 E ＝ ？',a:3.6,u:'N/C',s:'在球面：E ＝ 9×10⁹ × 4×10⁻¹⁰ ／ 1² ＝ 3.6 N/C'},
+    {q:'【立即練習 5-26】同上，距球心 1 m 處的電位 V ＝ ？',a:3.6,u:'V',s:'V ＝ 9×10⁹ × 4×10⁻¹⁰ ／ 1 ＝ 3.6 V'},
+    {q:'【立即練習 5-26】同上，距球心 2 m 處的電場強度 E ＝ ？',a:0.9,u:'N/C',s:'E ＝ 9×10⁹ × 4×10⁻¹⁰ ／ 2² ＝ 0.9 N/C'},
+    {q:'【立即練習 5-26】同上，距球心 2 m 處的電位 V ＝ ？',a:1.8,u:'V',s:'V ＝ 9×10⁹ × 4×10⁻¹⁰ ／ 2 ＝ 1.8 V'},
+    {q:'【隨堂練習 1】正電荷的電力線是＿＿，負電荷的電力線是＿＿？',opts:['發散、吸收','吸收、發散','都發散','都吸收'],a:0,s:'正電荷電力線向外發散，負電荷電力線向內吸收。'},
+    {q:'【隨堂練習 2】Q₁ ＝ +20 μC、Q₂ ＝ −60 μC 相距 3 m，靜電力為多少牛頓？',a:1.2,u:'N',s:'F ＝ 9×10⁹ × 20×10⁻⁶ × 60×10⁻⁶ ／ 3² ＝ 1.2 N（異性 → 互相吸引）'},
+    {q:'【隨堂練習 2】承上題，兩電荷的移動方向為？',opts:['互斥','吸引'],a:1,s:'一正一負，異性相吸。'},
+    {q:'【隨堂練習 3】q ＝ +20 μC 放在 E ＝ 6×10³ V/m 的電場中，受力多少牛頓？',a:0.12,u:'N',s:'F ＝ qE ＝ 20×10⁻⁶ × 6×10³ ＝ 0.12 N'},
+    {q:'【隨堂練習 4】將 0.05 C 正電荷由 b 點移到 a 點，需作正功 400 mJ，V_ab 為多少 V？',a:8,u:'V',s:'V_ab ＝ W ／ q ＝ 0.4 ／ 0.05 ＝ 8 V'},
+    {q:'【隨堂練習 5】帶電金屬球體內的電場強度為？',opts:['0','與表面相同','無限大','KQ/r²'],a:0,s:'電荷都在表面，球內電場互相抵消，E ＝ 0。'}];
+  const GEN=[
+    ()=>{const Q=R(1,20),r=R(1,10);const v=K*Q*1e-6/r;return{q:`電荷 Q ＝ +${Q} μC，距離 ${r} m 處的電位為多少 V？`,a:v,u:'V',s:`V ＝ 9×10⁹ × ${Q}×10⁻⁶ ／ ${r} ＝ ${sci(v)} V`};},
+    ()=>{const a=R(-50,100,5),b=R(-50,100,5),q=R(1,20);return{q:`將 ${q} C 正電荷從 ${a} V 的 A 點移到 ${b} V 的 B 點，需作功多少 J？`,a:q*(b-a),u:'J',s:`W ＝ q(V_B − V_A) ＝ ${q} ×（${b} − ${a}）＝ ${q*(b-a)} J`};},
+    ()=>{const V=R(10,300,10),d=R(1,20);const E=V/(d*1e-3);return{q:`平行板電位差 ${V} V、板距 ${d} mm，電場強度為多少 V/m？`,a:E,u:'V/m',s:`E ＝ V／d ＝ ${V} ／ ${d}×10⁻³ ＝ ${sci(E)} V/m`};},
+    ()=>{const q=R(1,9)/100,w=R(1,50);return{q:`將 ${q} C 正電荷從無限遠移到 P 點作功 ${w} J，P 點電位為多少 V？`,a:w/q,u:'V',s:`V ＝ W／q ＝ ${w} ／ ${q} ＝ ${sci(w/q)} V`};},
+    ()=>{const Q=R(1,9),Rr=R(1,4),r=R(0.5,8,0.5);const inside=r<Rr;const v=inside?K*Q*1e-10/Rr:K*Q*1e-10/r;return{q:`金屬球 Q ＝ ${Q}×10⁻¹⁰ C、半徑 ${Rr} m，距球心 ${r} m 處的電位為多少 V？`,a:v,u:'V',s:inside?`在球內，電位等於球面：V ＝ 9×10⁹ × ${Q}×10⁻¹⁰ ／ ${Rr} ＝ ${sci(v)} V`:`V ＝ 9×10⁹ × ${Q}×10⁻¹⁰ ／ ${r} ＝ ${sci(v)} V`};}];
+  let n=0,score=0,cur;
+  const next=()=>{ cur=n<FIX.length?{...FIX[n]}:GEN[Math.floor(Math.random()*GEN.length)](); n++; render(); };
+  const render=()=>{ const inp=cur.opts?cur.opts.map((o,i)=>`<button class="opt" onclick="pick(${i})">${o}</button>`).join(''):`<input type="text" id="ans" placeholder="例如 5.4e4 或 5.4×10^4" style="width:70%"> ${cur.u} <div><button class="pri" id="go">送出</button></div>`;
+    $('panel').innerHTML=`<h2>計算闖關</h2><div class="score">第 ${n} 題　得分 ${score}</div><div class="q">${cur.q}</div>${inp}
+    <div><button id="show">看詳解</button><button id="nx">下一題 →</button></div><div id="res"></div>
+    <small>前 ${FIX.length} 題是課本立即練習與隨堂練習，之後為隨機題目。科學記號可輸入 5.4e4、5.4×10^4；誤差 3% 內算正確。</small>`;
+    if(!cur.opts){ $('go').onclick=check; $('ans').onkeydown=e=>e.key==='Enter'&&check(); }
+    $('show').onclick=()=>$('res').innerHTML=`<div class="sol">📘 ${cur.s}</div>`; $('nx').onclick=next; };
+  const mark=ok=>{ if(ok&&!cur.done){score++;cur.done=1;} $('res').innerHTML=(ok?'<p class="ok">✔ 答對了！</p>':'<p class="no">✘ 再試試看，或按「看詳解」。</p>')+(ok?`<div class="sol">📘 ${cur.s}</div>`:''); document.querySelector('.score').textContent=`第 ${n} 題　得分 ${score}`; };
+  window.pick=i=>mark(i===cur.a);
+  const parse=s=>parseFloat(s.replace(/\s/g,'').replace(/[×xX*]10\^?/,'e').replace(/⁻/g,'-').replace(/[－−]/g,'-'));
+  const check=()=>{ const v=parse($('ans').value); if(isNaN(v)) return $('res').innerHTML='<p class="no">請輸入數字</p>'; mark(Math.abs(v-cur.a)<=Math.abs(cur.a)*.03); };
+  next();
+  draw=T=>{ txt('🧮 計算闖關',400,120,44,'#1aa260'); txt('課本立即練習 ＋ 隨堂練習，之後隨機出題',400,190,22,'#455a64');
+    ['V ＝ KQ ／ r','W ＝ q(V終 − V起)','E ＝ V ／ d','球內 E ＝ 0、V ＝ 表面'].forEach((f,i)=>txt(f,400,280+i*55+Math.sin(T*2+i)*3,28,['#c62828','#6a1b9a','#ef6c00','#1565c0'][i]));
+    txt(`得分：${score}`,400,530,22,'#1aa260'); };
+}}
+];
+const tabs=$('tabs'); MODES.forEach((m,i)=>{ const b=document.createElement('button'); b.textContent=m.name; b.onclick=()=>sel(i); tabs.appendChild(b); });
+function sel(i){ onDown=onMove=onUp=null; [...tabs.children].forEach((b,j)=>b.classList.toggle('on',j===i)); MODES[i].init(); }
+function loop(t){ ctx.fillStyle='#fdfaf3'; ctx.fillRect(0,0,W,H); draw(t/1000); requestAnimationFrame(loop); }
+sel(0); requestAnimationFrame(loop);
+</script></body></html>
