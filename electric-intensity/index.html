@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5-3-3 電場強度、介電係數與介質強度｜互動練習</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang TC","Noto Sans TC",sans-serif;background:#f4f1ea;color:#263238}
+header{background:#1aa260;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{margin:0;font-size:22px}header a{color:#fff}
+#tabs{display:flex;gap:6px;flex-wrap:wrap}
+#tabs button{background:#ffffff33;color:#fff;font-weight:bold}#tabs button.on{background:#fff;color:#1aa260}
+main{max-width:1180px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr 380px;gap:18px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.stage{background:#fdfaf3;border-radius:14px;box-shadow:0 2px 10px #0001;overflow:hidden}
+canvas{width:100%;display:block;touch-action:none}
+.panel{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px #0001}
+.panel h2{margin:0 0 6px;color:#1aa260}
+.analogy{background:#fff8e1;border-left:5px solid #ffb300;padding:10px 12px;border-radius:6px;margin:12px 0}
+.task{background:#e8f5e9;border-left:5px solid #1aa260;padding:10px 12px;border-radius:6px;margin:12px 0}
+.ok{color:#2e7d32}.no{color:#c62828}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:#eceff1;margin:3px}
+button.pri{background:#1aa260;color:#fff}
+label{display:block;margin:10px 0 2px;font-weight:bold}input[type=range]{width:100%}select,input[type=text]{font:inherit;padding:6px 10px;border:1px solid #b0bec5;border-radius:8px}
+.formula{font-size:21px;text-align:center;background:#f5f5f5;border-radius:8px;padding:8px;margin:10px 0}
+.q{font-size:19px;line-height:1.7;background:#fafafa;border-radius:10px;padding:14px;margin:10px 0}
+.sol{background:#f1f8e9;border-radius:8px;padding:10px;margin-top:8px;line-height:1.8}
+.score{font-size:20px;font-weight:bold;color:#1aa260}
+small{color:#78909c}
+</style></head><body>
+<header><h1>⚡ 5-3-3 電場強度・介電係數・介質強度</h1>
+<div id="tabs"></div><div><a href="animation.html">▶ 動畫</a>　<a href="../index.html">首頁</a></div></header>
+<main><div class="stage"><canvas id="cv" width="800" height="560"></canvas></div><div class="panel" id="panel"></div></main>
+<script src="common.js"></script>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=800,H=560,$=id=>document.getElementById(id);
+const K=9e9, E0=8.85e-12;
+function txt(s,x,y,size=20,color='#263238',align='center'){ctx.fillStyle=color;ctx.font=`bold ${size}px "PingFang TC",sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function sci(v,d=3){ if(v===0) return '0'; const e=Math.floor(Math.log10(Math.abs(v))); if(e>=-2&&e<4) return (+v.toPrecision(d)).toString(); const m=+(v/10**e).toPrecision(d); return `${m}×10${sup(e)}`; }
+function sup(n){ return String(n).split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)]||(c==='-'?'⁻':c)).join(''); }
+function pos(e){ const r=cv.getBoundingClientRect(), p=e.touches?e.touches[0]:e; return [(p.clientX-r.left)*W/r.width,(p.clientY-r.top)*H/r.height]; }
+let mode=0, draw=()=>{}, onDown=null, onMove=null, onUp=null;
+cv.addEventListener('pointerdown',e=>onDown&&onDown(...pos(e)));
+cv.addEventListener('pointermove',e=>onMove&&onMove(...pos(e)));
+window.addEventListener('pointerup',()=>onUp&&onUp());
+
+const MODES=[
+// ---------- 1 電場模擬器 ----------
+{name:'① 電場模擬器', init(){
+  $('panel').innerHTML=`<h2>電場模擬器</h2>
+  <div class="analogy">🪖 把 +1C 的「探測員」放在距離 r 的地方，它受到的力，就是那裡的電場強度 E。</div>
+  <div class="formula">E ＝ K × Q ／ r²</div>
+  <label>電荷 Q：<span id="qv"></span> μC</label><input type="range" id="q" min="1" max="50" value="18">
+  <label>距離 r：<span id="rv"></span> m</label><input type="range" id="r" min="0.5" max="6" step="0.1" value="3">
+  <div class="formula" id="ev"></div>
+  <div class="task">🎯 任務：把 r 從 2 m 拉到 4 m，E 變成原來的幾倍？<br>
+  <button onclick="chk1(0.25)">½ 倍</button><button onclick="chk1(1)">¼ 倍</button><button onclick="chk1(2)">2 倍</button><div id="fb1"></div></div>`;
+  const up=()=>{ $('qv').textContent=$('q').value; $('rv').textContent=(+$('r').value).toFixed(1);
+    const E=K*$('q').value*1e-6/($('r').value**2); $('ev').innerHTML=`E ＝ 9×10⁹ × ${$('q').value}×10⁻⁶ ／ ${(+$('r').value).toFixed(1)}² ＝ <b style="color:#c62828">${sci(E)} N/C</b>`; };
+  $('q').oninput=$('r').oninput=up; up();
+  window.chk1=v=>$('fb1').innerHTML=v===1?'<span class="ok">✔ 對！距離 2 倍 → E 變 1/2² ＝ 1/4。</span>':'<span class="no">✘ 再想想：E 和 r² 成反比喔！</span>';
+  draw=T=>{ const Q=+$('q').value, r=+$('r').value, E=K*Q*1e-6/r/r;
+    const cx=110, px=cx+r*100, y=190;
+    ctx.globalAlpha=.25; drawLines(ctx,fieldLines([{x:cx,y,q:1}],16,W,H),1); ctx.globalAlpha=1;
+    drawCharge(ctx,cx,y,1,18+Q*.4); txt(`Q＝${Q} μC`,cx,y+60,18,'#c62828');
+    drawCharge(ctx,px,y,1,16); txt('+1C',px,y-30,16);
+    const L=Math.min(150,Math.log10(E)*25-60); arrow(ctx,px+20,y,px+20+Math.max(10,L),y,'#e53935',4+Math.min(8,Math.log10(E)-3));
+    ctx.strokeStyle='#90a4ae';ctx.setLineDash([6,6]);ctx.beginPath();ctx.moveTo(cx,y+90);ctx.lineTo(px,y+90);ctx.stroke();ctx.setLineDash([]); txt(`r＝${r.toFixed(1)} m`,(cx+px)/2,y+108,16,'#607d8b');
+    // 圖表
+    const gx=80,gy=520,gw=660,gh=170; ctx.strokeStyle='#455a64';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx,gy-gh-10);ctx.lineTo(gx,gy);ctx.lineTo(gx+gw,gy);ctx.stroke();
+    txt('E (N/C)',gx+10,gy-gh-22,15,'#455a64','left'); txt('r (m)',gx+gw,gy+18,15,'#455a64');
+    const Emax=K*Q*1e-6/0.25; ctx.strokeStyle='#e53935';ctx.lineWidth=3;ctx.beginPath();
+    for(let rr=.5;rr<=6;rr+=.05){ const X=gx+rr/6*gw, Y=gy-K*Q*1e-6/rr/rr/Emax*gh; rr===.5?ctx.moveTo(X,Y):ctx.lineTo(X,Y);} ctx.stroke();
+    for(let k=1;k<=6;k++) txt(k,gx+k/6*gw,gy+18,13,'#78909c');
+    ctx.fillStyle='#1e88e5';ctx.beginPath();ctx.arc(gx+r/6*gw,gy-E/Emax*gh,8,0,7);ctx.fill();
+    txt(`E＝${sci(E)} N/C`,600,60,26,'#c62828');
+  };
+}},
+// ---------- 2 向量合成 ----------
+{name:'② 向量合成', init(){
+  $('panel').innerHTML=`<h2>向量合成實驗室</h2>
+  <div class="analogy">🤝 每顆電荷都在拉（或推）P 點，就像好幾個人一起拔河。把箭頭頭尾相接，就是總電場。</div>
+  <div class="formula">E_P ＝ E₁ ＋ E₂ ＋ E₃（向量相加）</div>
+  <p>🖱️ 拖曳電荷或 P 點；點按鈕切換正負。</p>
+  <div id="sg"></div><label><input type="checkbox" id="tail" checked> 顯示頭尾相接</label>
+  <div id="vals" style="line-height:1.8;margin-top:8px"></div>
+  <div class="task">🎯 任務：讓 P 點的總電場幾乎等於 0（提示：兩顆同號電荷，P 放中間）。<div id="fb2"></div></div>`;
+  const st={P:{x:430,y:280},cs:[{x:200,y:400,q:1,on:true},{x:330,y:120,q:-1,on:true},{x:600,y:430,q:1,on:true}],drag:null};
+  const sg=()=>{ $('sg').innerHTML=st.cs.map((c,i)=>`<button onclick="tg(${i},'q')">Q${i+1}：${c.q>0?'＋':'－'}</button><button onclick="tg(${i},'on')">${c.on?'移除':'加入'}</button>`).join('<br>'); };
+  window.tg=(i,k)=>{ const c=st.cs[i]; if(k==='q') c.q=-c.q; else c.on=!c.on; sg(); }; sg();
+  onDown=(x,y)=>{ const all=[st.P,...st.cs.filter(c=>c.on)]; st.drag=all.find(o=>Math.hypot(o.x-x,o.y-y)<28)||null; };
+  onMove=(x,y)=>{ if(st.drag){ st.drag.x=Math.max(20,Math.min(W-20,x)); st.drag.y=Math.max(20,Math.min(H-20,y)); } };
+  onUp=()=>st.drag=null;
+  const cols=['#e53935','#1e88e5','#8e24aa'];
+  draw=()=>{ const scale=1e-2; // 1 px = 1 cm，Q = 1 μC
+    let sx=0,sy=0; const vs=[];
+    st.cs.forEach((c,i)=>{ if(!c.on) return; const dx=(st.P.x-c.x)*scale, dy=(st.P.y-c.y)*scale, r=Math.hypot(dx,dy)||.01; const E=K*1e-6/r/r*c.q; const ex=E*dx/r, ey=E*dy/r; sx+=ex; sy+=ey; vs.push({i,ex,ey,E:Math.abs(E)}); });
+    const len=e=>{ const m=Math.hypot(...e); return m? Math.max(12,Math.min(190,80*Math.log10(m/200))):0; };
+    const toPx=(ex,ey)=>{ const m=Math.hypot(ex,ey), L=len([ex,ey]); return m?[ex/m*L,ey/m*L]:[0,0]; };
+    st.cs.forEach((c,i)=>{ if(!c.on) return; drawCharge(ctx,c.x,c.y,c.q,20); txt(`Q${i+1}`,c.x,c.y+34,15,cols[i]); });
+    let x=st.P.x,y=st.P.y;
+    vs.forEach(v=>{ const [a,b]=toPx(v.ex,v.ey); arrow(ctx,st.P.x,st.P.y,st.P.x+a,st.P.y+b,cols[v.i],3); txt(`E${v.i+1}`,st.P.x+a*1.12,st.P.y+b*1.12,15,cols[v.i]);
+      if($('tail').checked){ ctx.globalAlpha=.45; arrow(ctx,x,y,x+a,y+b,cols[v.i],3); ctx.globalAlpha=1; x+=a; y+=b; } });
+    const [ra,rb]=toPx(sx,sy); arrow(ctx,st.P.x,st.P.y,st.P.x+ra,st.P.y+rb,'#212121',6);
+    ctx.fillStyle='#000';ctx.beginPath();ctx.arc(st.P.x,st.P.y,8,0,7);ctx.fill(); txt('P',st.P.x+14,st.P.y-16,18);
+    const tot=Math.hypot(sx,sy);
+    $('vals').innerHTML=vs.map(v=>`<span style="color:${cols[v.i]}">E${v.i+1} ＝ ${sci(v.E)} N/C</span>`).join('<br>')+`<br><b>|E_P| ＝ ${sci(tot)} N/C</b><br><small>每顆電荷 1 μC；畫面 1 格 ＝ 1 cm；箭頭長度採對數縮放</small>`;
+    const mx=Math.max(1,...vs.map(v=>v.E));
+    $('fb2').innerHTML= vs.length>=2&&tot<mx*.05?'<span class="ok">✔ 太棒了！各電場互相抵消，E_P ≈ 0。</span>':'';
+  };
+}},
+// ---------- 3 介電材料 ----------
+{name:'③ 介電與擊穿', init(){
+  const M=[['真空',1,1e12],['空氣',1.00054,3],['橡膠',3,null],['雲母',6,118],['蠟紙',3.7,50],['水（蒸餾水）',88,67],['聚乙烯 PE',2.3,19]];
+  $('panel').innerHTML=`<h2>介電材料與擊穿實驗</h2>
+  <div class="analogy">🧲 分子被電場一拉就「轉向排隊」（極化）。越容易極化，介電係數 ε 越大；但電場太強，材料就會被擊穿，產生電弧！</div>
+  <label>介質材料</label><select id="m">${M.map((m,i)=>`<option value="${i}">${m[0]}</option>`).join('')}</select>
+  <label>外加電壓 V：<span id="vv"></span> kV</label><input type="range" id="v" min="0" max="200" value="10">
+  <label>極板距離 d：<span id="dv"></span> mm</label><input type="range" id="d" min="1" max="20" value="10">
+  <div id="info" style="line-height:1.9"></div>
+  <div class="task">🎯 任務：材料選「空氣」、d ＝ 10 mm，電壓調到多少 kV 時會擊穿？<div id="fb3"></div></div>
+  <small>相對介電係數取課本表 5-2 或常見值；介質強度取表 5-3（雲母、蠟紙、水、PE 取代表值）。</small>`;
+  $('m').value=1;
+  let arcT=0;
+  draw=T=>{ const m=M[+$('m').value], V=$('v').value*1e3, d=$('d').value*1e-3; $('vv').textContent=$('v').value; $('dv').textContent=$('d').value;
+    const E=V/d, eps=E0*m[1], D=eps*E, lim=m[2]?m[2]*1e6:null, broke=lim&&E>lim;
+    $('info').innerHTML=`εᵣ ＝ ${m[1]}　ε ＝ ε₀εᵣ ＝ ${sci(eps)} F/m<br>E ＝ V ／ d ＝ <b>${sci(E)} V/m</b><br>D ＝ εE ＝ ${sci(D)} C/m²<br>介質強度：${lim?sci(lim)+' V/m':'（課本未列）'}<br>${broke?'<b class="no">⚡ 超過介質強度，材料被擊穿！</b>':'<span class="ok">安全範圍</span>'}`;
+    if(+$('m').value===1&&+$('d').value===10) $('fb3').innerHTML= broke?'<span class="ok">✔ 正確！空氣 3×10⁶ V/m × 0.01 m ＝ 30 kV，超過就擊穿。</span>':'把電壓慢慢往上調看看…';
+    else $('fb3').textContent='';
+    const gap=60+$('d').value*16, top=280-gap/2, bot=280+gap/2, x0=200, x1=600;
+    ctx.fillStyle=['#fafafa','#e3f2fd','#fff3e0','#f3e5f5','#fffde7','#e0f7fa','#f1f8e9'][+$('m').value]; ctx.fillRect(x0,top,x1-x0,bot-top);
+    ctx.fillStyle='#90a4ae'; ctx.fillRect(x0,top-14,x1-x0,14); ctx.fillRect(x0,bot,x1-x0,14);
+    txt(`+${$('v').value} kV`,x0-60,top-7,18,'#c62828'); txt('0 V',x0-60,bot+7,18,'#1565c0');
+    const pol=Math.min(1,E/(lim||3e6)*1.5)*(m[1]>1.01?1:.15);
+    for(let r=0;r<Math.max(1,Math.floor((bot-top)/45));r++) for(let c=0;c<8;c++){ const seed=Math.sin(r*7.1+c*3.3)*10; const a=seed*(1-pol)+Math.sin(T*3+r+c)*.1*pol;
+      const x=x0+25+c*50, y=top+25+r*45; ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle='#ef9a9a';ctx.beginPath();ctx.ellipse(0,-6,8,7,0,Math.PI,0);ctx.fill();ctx.fillStyle='#90caf9';ctx.beginPath();ctx.ellipse(0,6,8,7,0,0,Math.PI);ctx.fill();ctx.restore(); }
+    const nl=Math.min(20,2+Math.round(Math.log10(D*1e9+1)*4)); for(let i=0;i<nl;i++){ const x=x0+10+(x1-x0-20)*(i+.5)/nl; arrow(ctx,x,top+2,x,bot-4,'rgba(26,162,96,.55)',2); }
+    if(broke){ ctx.strokeStyle='#fff59d';ctx.lineWidth=5;ctx.shadowColor='#ffeb3b';ctx.shadowBlur=25; for(let k=0;k<2;k++){ ctx.beginPath(); const bx=380+k*60; ctx.moveTo(bx,top); for(let i=1;i<=8;i++) ctx.lineTo(bx+Math.sin(T*50+i*2+k)*18, top+(bot-top)*i/8); ctx.stroke(); } ctx.shadowBlur=0; txt('⚡ 擊穿！',400,top-50,34,'#ff6f00'); }
+    txt(m[0],400,bot+45,22);
+  };
+}},
+// ---------- 4 計算闖關 ----------
+{name:'④ 計算闖關', init(){
+  const R=(a,b,s=1)=>Math.round((a+Math.random()*(b-a))/s)*s;
+  const FIX=[
+    ()=>({q:'【課本立即練習】將電荷 q ＝ +4 C 放在真空中，該處電場強度為 3 N/C，該電荷受力多少牛頓？',a:12,u:'N',s:'F ＝ qE ＝ 4 × 3 ＝ 12 N'}),
+    ()=>({q:'【課本立即練習】距離電荷 Q 3 公尺處的電場強度為 2.1×10⁵ N/C，Q 為多少庫侖？',a:2.1e-4,u:'C',s:'Q ＝ E r² ／ K ＝ 2.1×10⁵ × 9 ／ 9×10⁹ ＝ 2.1×10⁻⁴ C'}),
+    ()=>({q:'【課本立即練習】某物質相對介電係數為 20，其介電係數為多少 F/m？',a:1.77e-10,u:'F/m',s:'ε ＝ ε₀εᵣ ＝ 8.85×10⁻¹² × 20 ＝ 1.77×10⁻¹⁰ F/m'}),
+    ()=>({q:'【課本立即練習】電容器原本用空氣作介質，電容量 100 μF；改用甲醇（εᵣ ＝ 33.7），電容量變為多少 μF？',a:3370,u:'μF',s:'C 與 ε 成正比：100 × 33.7 ＝ 3370 μF'})];
+  const GEN=[
+    ()=>{const q=R(1,9),E=R(2,12);return{q:`電荷 q ＝ +${q} C 在電場中受力 ${q*E} N，電場強度為多少 N/C？`,a:E,u:'N/C',s:`E ＝ F／q ＝ ${q*E}／${q} ＝ ${E} N/C`};},
+    ()=>{const Q=R(2,30),r=R(1,6);const E=K*Q*1e-6/r/r;return{q:`電荷 Q ＝ ${Q} μC，距離 ${r} m 處的電場強度為多少 N/C？`,a:E,u:'N/C',s:`E ＝ 9×10⁹ × ${Q}×10⁻⁶ ／ ${r}² ＝ ${sci(E)} N/C`};},
+    ()=>{const q=R(1,9),E=R(2,20)*1e3;return{q:`將 q ＝ ${q} μC 放在 E ＝ ${sci(E)} N/C 的電場中，受力多少 N？`,a:q*1e-6*E,u:'N',s:`F ＝ qE ＝ ${q}×10⁻⁶ × ${sci(E)} ＝ ${sci(q*1e-6*E)} N`};},
+    ()=>{const er=R(2,90);return{q:`某物質相對介電係數 εᵣ ＝ ${er}，其介電係數為多少 F/m？`,a:E0*er,u:'F/m',s:`ε ＝ 8.85×10⁻¹² × ${er} ＝ ${sci(E0*er)} F/m`};},
+    ()=>{const De=R(1,9),Ee=R(5,7);const a=De*1e-5/10**Ee;return{q:`介質加上 E ＝ 10${sup(Ee)} V/m，產生電通密度 D ＝ ${De}×10⁻⁵ C/m²，介電係數為多少 F/m？`,a,u:'F/m',s:`ε ＝ D／E ＝ ${De}×10⁻⁵ ／ 10${sup(Ee)} ＝ ${sci(a)} F/m`};},
+    ()=>{const d=R(1,20);return{q:`空氣的介質強度為 3×10⁶ V/m。兩極板間距 ${d} mm 的空氣，最多能加多少伏特才不會擊穿？`,a:3e6*d*1e-3,u:'V',s:`V ＝ E × d ＝ 3×10⁶ × ${d}×10⁻³ ＝ ${sci(3e6*d*1e-3)} V`};}];
+  let n=0,score=0,cur;
+  const next=()=>{ cur=n<FIX.length?FIX[n]():GEN[Math.floor(Math.random()*GEN.length)](); n++; render(); };
+  const render=()=>{ $('panel').innerHTML=`<h2>計算闖關</h2><div class="score">第 ${n} 題　得分 ${score}</div>
+    <div class="q">${cur.q}</div>
+    <input type="text" id="ans" placeholder="例如 1.8e4 或 1.8×10^4" style="width:70%"> ${cur.u}
+    <div><button class="pri" id="go">送出</button><button id="show">看詳解</button><button id="nx">下一題 →</button></div><div id="res"></div>
+    <small>科學記號可輸入 1.8e4、1.8×10^4 或 1.8*10^-6；誤差 3% 內算正確。</small>`;
+    $('go').onclick=check; $('ans').onkeydown=e=>e.key==='Enter'&&check();
+    $('show').onclick=()=>$('res').innerHTML=`<div class="sol">📘 ${cur.s}</div>`; $('nx').onclick=next; };
+  const parse=s=>{ s=s.replace(/\s/g,'').replace(/[×xX*]10\^?/,'e').replace(/⁻/g,'-').replace(/[－−]/g,'-'); return parseFloat(s); };
+  const check=()=>{ const v=parse($('ans').value); if(isNaN(v)) return $('res').innerHTML='<p class="no">請輸入數字</p>';
+    const ok=Math.abs(v-cur.a)<=Math.abs(cur.a)*.03; if(ok&&!cur.done){score++;cur.done=1;}
+    $('res').innerHTML=(ok?'<p class="ok">✔ 答對了！</p>':'<p class="no">✘ 再試試看，或按「看詳解」。</p>')+(ok?`<div class="sol">📘 ${cur.s}</div>`:''); document.querySelector('.score').textContent=`第 ${n} 題　得分 ${score}`; };
+  next();
+  draw=T=>{ txt('🧮 計算闖關',400,120,44,'#1aa260'); txt('前 4 題是課本「立即練習」',400,190,24,'#455a64'); txt('之後為隨機題目，可以無限練習！',400,230,24,'#455a64');
+    const fs=['E ＝ F ／ q','E ＝ KQ ／ r²','ε ＝ D ／ E','ε ＝ ε₀ × εᵣ','V ＝ E × d']; fs.forEach((f,i)=>{ const y=310+i*45+Math.sin(T*2+i)*3; txt(f,400,y,26,i<2?'#c62828':i<4?'#6a1b9a':'#ef6c00'); });
+    txt(`得分：${score}`,400,540,22,'#1aa260'); };
+}}
+];
+const tabs=$('tabs'); MODES.forEach((m,i)=>{ const b=document.createElement('button'); b.textContent=m.name; b.onclick=()=>sel(i); tabs.appendChild(b); });
+function sel(i){ mode=i; onDown=onMove=onUp=null; [...tabs.children].forEach((b,j)=>b.classList.toggle('on',j===i)); MODES[i].init(); }
+function loop(t){ ctx.fillStyle='#fdfaf3'; ctx.fillRect(0,0,W,H); draw(t/1000); requestAnimationFrame(loop); }
+sel(0); requestAnimationFrame(loop);
+</script></body></html>

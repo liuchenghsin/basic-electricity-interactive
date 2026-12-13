@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5-3-3 電場強度、介電係數與介質強度｜動畫</title>
+<style>
+body{margin:0;background:#1d2228;display:flex;flex-direction:column;align-items:center;font-family:"PingFang TC","Noto Sans TC",sans-serif;color:#eee}
+#wrap{position:relative;width:min(96vw,1280px);aspect-ratio:16/9;margin-top:16px}
+canvas{width:100%;height:100%;border-radius:10px;background:#fdfaf3}
+#start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0008;border-radius:10px;cursor:pointer;font-size:32px}
+#bar{display:flex;gap:6px;margin:12px;flex-wrap:wrap;justify-content:center}
+#bar button{background:#37474f;color:#fff;border:0;padding:8px 12px;border-radius:6px;cursor:pointer;font-size:15px}
+#bar button.on{background:#1aa260}
+a{color:#8fd19e}
+</style></head><body>
+<div id="wrap"><canvas id="cv" width="1920" height="1080"></canvas><div id="start">▶ 點此開始播放</div></div>
+<div id="bar"></div>
+<p><a href="index.html">→ 互動練習</a>　<a href="../index.html">← 回首頁</a></p>
+<audio id="au"></audio>
+<script src="common.js"></script>
+<script src="narration.js"></script>
+<script src="timing.js"></script>
+<script>
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), au=document.getElementById('au');
+const W=1280, H=720, FONT='"PingFang TC","Noto Sans TC",sans-serif';
+const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
+const seg=(t,a,b)=>ease((t-a)/(b-a));
+const pop=(t,a)=>{const x=(t-a)/.4; if(x<=0)return 0; if(x>=1)return 1; return 1+Math.sin(x*Math.PI)*.25*(1-x)+ (x-1)*0;};
+const disp=l=>Array.isArray(l)?l[0]:l;
+const REF_DUR=8;
+
+function title(t,sub){ ctx.fillStyle=C.ink; ctx.font=`bold 40px ${FONT}`; ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText(t,40,28);
+  if(sub){ ctx.font=`24px ${FONT}`; ctx.fillStyle='#607d8b'; ctx.fillText(sub,42,78);} }
+function txt(s,x,y,size=30,color=C.ink,align='center',w='bold'){ ctx.fillStyle=color; ctx.font=`${w} ${size}px ${FONT}`; ctx.textAlign=align; ctx.textBaseline='middle'; ctx.fillText(s,x,y); }
+function card(x,y,w,h,fill='#fff',stroke='#cfd8dc'){ ctx.fillStyle=fill; ctx.strokeStyle=stroke; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(x,y,w,h,16); ctx.fill(); ctx.stroke(); }
+function scaleAt(x,y,s,fn){ ctx.save(); ctx.translate(x,y); ctx.scale(s,s); ctx.translate(-x,-y); fn(); ctx.restore(); }
+function alpha(a,fn){ if(a<=0) return; ctx.save(); ctx.globalAlpha=Math.min(1,a); fn(); ctx.restore(); }
+
+// 探測員：+1C 小電荷戴黃色頭盔
+function probe(x,y,T,s=1,mood=0){
+  ctx.save(); ctx.translate(x,y+Math.sin(T*6)*3); ctx.scale(s,s);
+  drawCharge(ctx,0,0,1,26);
+  ctx.fillStyle='#ffca28'; ctx.beginPath(); ctx.arc(0,-8,28,Math.PI,0); ctx.fill(); ctx.fillRect(-32,-10,64,6);
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(-9,4,6,0,7); ctx.arc(9,4,6,0,7); ctx.fill();
+  ctx.fillStyle='#263238'; ctx.beginPath(); ctx.arc(-8+mood,5,3,0,7); ctx.arc(10+mood,5,3,0,7); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.font=`bold 15px ${FONT}`; ctx.textAlign='center'; ctx.fillText('+1C',0,-22);
+  ctx.restore();
+}
+function heater(x,y,T,glow=1){
+  ctx.fillStyle='#8d6e63'; ctx.beginPath(); ctx.roundRect(x-60,y-90,120,180,14); ctx.fill();
+  for(let i=0;i<4;i++){ ctx.fillStyle=`rgba(255,${90+i*20},40,${.7+.3*Math.sin(T*5+i)})`; ctx.fillRect(x-42,y-70+i*38,84,18); }
+  if(glow) for(let k=0;k<3;k++){ const r=((T*60+k*70)%210)+70; ctx.strokeStyle=`rgba(255,112,67,${(1-(r-70)/210)*glow})`; ctx.lineWidth=5; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.stroke(); }
+}
+function thermo(x,y,v){
+  ctx.fillStyle='#fff'; ctx.strokeStyle='#90a4ae'; ctx.lineWidth=3; ctx.beginPath(); ctx.roundRect(x-12,y-110,24,120,12); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x,y+18,20,0,7); ctx.fillStyle='#e53935'; ctx.fill();
+  ctx.fillStyle='#e53935'; ctx.fillRect(x-6,y+10-v*110,12,v*110);
+}
+function board(x,y,w,h){ ctx.fillStyle='#2e5d4b'; ctx.strokeStyle='#8d6e63'; ctx.lineWidth=10; ctx.beginPath(); ctx.roundRect(x,y,w,h,10); ctx.fill(); ctx.stroke(); }
+function chalk(s,x,y,a,size=32,color='#fff'){ if(a<=0) return; ctx.save(); ctx.beginPath(); ctx.font=`bold ${size}px ${FONT}`; const w=ctx.measureText(s).width; ctx.rect(x-4,y-size,(w+10)*Math.min(1,a),size*2); ctx.clip(); txt(s,x,y,size,color,'left'); ctx.restore(); }
+function bolt(x0,y0,x1,y1,T,color='#fff59d',w=5){
+  ctx.strokeStyle=color; ctx.lineWidth=w; ctx.shadowColor='#ffeb3b'; ctx.shadowBlur=20; ctx.beginPath(); ctx.moveTo(x0,y0);
+  const n=8; for(let i=1;i<n;i++){ const f=i/n; ctx.lineTo(x0+(x1-x0)*f+Math.sin(T*40+i*3)*14, y0+(y1-y0)*f+Math.cos(T*33+i)*6); }
+  ctx.lineTo(x1,y1); ctx.stroke(); ctx.shadowBlur=0;
+}
+function dipole(x,y,a){ ctx.save(); ctx.translate(x,y); ctx.rotate(a);
+  ctx.fillStyle='#ef9a9a'; ctx.beginPath(); ctx.ellipse(0,-7,9,8,0,Math.PI,0); ctx.fill();
+  ctx.fillStyle='#90caf9'; ctx.beginPath(); ctx.ellipse(0,7,9,8,0,0,Math.PI); ctx.fill();
+  ctx.fillStyle='#c62828'; ctx.font=`bold 11px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('+',0,-6);
+  ctx.fillStyle='#0d47a1'; ctx.fillText('−',0,7); ctx.restore(); }
+
+const lines1=fieldLines([{x:640,y:400,q:1}],16);
+
+const SCENES=[
+// 0 開場
+(t,S,T)=>{
+  const toCharge=seg(t,S[4]-.3,S[4]+.8);
+  if(toCharge<1) alpha(1-toCharge,()=>{ heater(330,400,T,1); txt('暖爐',330,540,30); });
+  if(toCharge>0) alpha(toCharge,()=>{ ctx.save(); ctx.globalAlpha*=.5; drawLines(ctx,fieldLines([{x:330,y:400,q:1}],14),1); ctx.restore(); drawCharge(ctx,330,400,1,44); txt('電荷 +Q',330,500,30,'#c62828'); });
+  if(t>S[2]&&t<S[3]){ const s=pop(t,S[2]); scaleAt(900,300,s,()=>{ txt('這裡強？',800,260,48,'#e53935'); txt('那裡弱？',1000,360,48,'#1e88e5'); }); txt('？',900,470,110,'#ffb300'); }
+  if(t>=S[3]&&t<S[4]){ const s=pop(t,S[3]); scaleAt(900,380,s,()=>{ thermo(900,400,.4+.4*Math.sin(T*2)**2); txt('量熱 → 溫度計',900,540,36); }); }
+  if(t>=S[4]){ const x=1150-seg(t,S[4],S[4]+2)*400; probe(x,400,T,1.6+pop(t,S[4])*.2); txt('量電場 → 探測員！',850,560,42,C.line); }
+  if(t<S[2]) { txt('電場有多強？',900,300,64,C.ink); txt('5-3-3 電場強度',900,390,36,'#607d8b','center','normal'); }
+},
+// 1 向量
+(t,S,T)=>{
+  title('電場是向量','有大小，也有方向');
+  if(t<S[2]){
+    const g=seg(t,.3,2); const cx=640,cy=380;
+    for(let i=0;i<12;i++){ const a=i/12*Math.PI*2, pulse=t>S[1]?Math.sin(T*6-i*0)*8:0, r0=50, r1=50+(120+pulse)*g;
+      arrow(ctx,cx+Math.cos(a)*r0,cy+Math.sin(a)*r0,cx+Math.cos(a)*r1,cy+Math.sin(a)*r1,C.line,5); }
+    drawCharge(ctx,cx,cy,1,42);
+    if(t>S[1]) alpha(seg(t,S[1],S[1]+.5),()=>{ card(930,540,300,110,'#e8f5e9'); txt('箭頭長度＝大小',1080,575,26); txt('箭頭指向＝方向',1080,620,26); });
+  } else {
+    const k=seg(t,S[3],S[3]+1.2), d=150+k*90;
+    drawCharge(ctx,640-d,380,1,46); txt('Q',640-d,450,34,'#c62828');
+    drawCharge(ctx,640+d,380,1,30); txt('q',640+d,440,30,'#c62828');
+    arrow(ctx,640-d-50,380,640-d-50-60-k*40,380,'#e53935',7);
+    arrow(ctx,640+d+35,380,640+d+35+60+k*40,380,'#e53935',7);
+    txt('q 會影響 Q',640-d-90,300,28); txt('Q 也會影響 q',640+d+90,300,28);
+    if(t>S[3]) txt('互相推開！',640,560,44,C.line);
+  }
+},
+// 2 探測員
+(t,S,T,D)=>{
+  title('派出探測員','電場強度的定義');
+  ctx.save(); ctx.globalAlpha=.35; drawLines(ctx,fieldLines([{x:240,y:380,q:1}],16),1); ctx.restore();
+  drawCharge(ctx,240,380,1,48); txt('+Q（固定）',240,470,26,'#c62828');
+  const k=seg(t,S[0]+.5,D-1.5), x=1150-k*700, r=(x-240)/100, F=40/(r*r);
+  probe(x,380,T,1.3,0);
+  arrow(ctx,x+40,380,x+40+Math.min(330,F*30)+12,380,'#e53935',4+Math.min(10,F*.8));
+  ctx.strokeStyle='#90a4ae'; ctx.setLineDash([8,8]); ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(290,470); ctx.lineTo(x,470); ctx.stroke(); ctx.setLineDash([]);
+  txt(`r ＝ ${r.toFixed(1)} m`,(290+x)/2,495,24,'#607d8b');
+  card(980,110,260,120,'#fff8e1'); txt('力量計',1110,140,24,'#8d6e63'); txt(`F ＝ ${F.toFixed(1)} N`,1110,190,38,'#e53935');
+  if(t>S[2]) alpha(seg(t,S[2],S[2]+.5),()=>{ card(140,560,1000,90,'#e8f5e9',C.line); txt('電場強度 E ＝ 單位電荷（+1C）所受的靜電力',640,605,34,'#1b5e20'); });
+},
+// 3 公式
+(t,S,T)=>{
+  title('電場強度公式');
+  card(140,110,1000,110,'#fff8e1');
+  const a1=seg(t,S[0],S[0]+.6), a2=seg(t,S[1],S[1]+.8);
+  alpha(a1,()=>txt('E ＝ F ／ q',a2>0?170:640,165,48,C.ink,a2>0?'left':'center'));
+  alpha(a2,()=>txt('＝ K × Q ／ r²  ＝ 9×10⁹ × Q ／ r²',430,165,38,'#c62828','left'));
+  if(t>S[2]&&t<S[3]){ const tags=[['E','電場強度 N/C（V/m）'],['F','靜電力 N'],['K','9×10⁹ N·m²/C²'],['Q','電量 C'],['r','距離 m']];
+    tags.forEach((g,i)=>{ const s=pop(t,S[2]+i*.35); if(!s) return; scaleAt(150+i*240,320,s,()=>{ card(40+i*246,270,230,110); txt(g[0],155+i*246,300,36,C.line); txt(g[1],155+i*246,350,19,'#455a64'); }); }); }
+  if(t>=S[3]&&t<S[4]){ const Q=1+seg(t,S[3],S[3]+1)*1; drawCharge(ctx,400,420,1,30*Q); arrow(ctx,400+34*Q,420,400+34*Q+120*Q,420,'#e53935',8*Q); txt(`Q × ${Q.toFixed(1)} → E × ${Q.toFixed(1)}`,850,420,40); }
+  if(t>=S[4]&&t<S[5]){ // E-r 曲線
+    const x0=200,y0=640,sx=150,sy=280; ctx.strokeStyle='#455a64'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(x0,280); ctx.lineTo(x0,y0); ctx.lineTo(x0+620,y0); ctx.stroke();
+    txt('E',x0-25,290,26); txt('r',x0+640,y0,26);
+    const pr=seg(t,S[4],S[4]+2.5); ctx.strokeStyle='#e53935'; ctx.lineWidth=5; ctx.beginPath();
+    for(let r=.9;r<=.9+3.2*pr;r+=.02){ const X=x0+(r-.5)*sx, Y=y0-sy/(r*r)*.8; r===.9?ctx.moveTo(X,Math.max(280,Y)):ctx.lineTo(X,Math.max(280,Y)); } ctx.stroke();
+    if(pr>.5){ [1,2].forEach(r=>{ const X=x0+(r-.5)*sx, Y=y0-sy/(r*r)*.8; ctx.fillStyle='#1e88e5'; ctx.beginPath(); ctx.arc(X,Y,9,0,7); ctx.fill(); txt(r===1?'r → E':'2r → E/4',X+70,Y-20,26,'#1e88e5'); }); }
+    txt('距離平方反比',1020,420,44,'#e53935'); }
+  if(t>=S[5]&&t<S[7]){ const d=seg(t,S[5]+.5,S[6]+.5);
+    ctx.fillStyle='#455a64'; ctx.beginPath(); ctx.roundRect(110,410,110,60,10); ctx.fill(); ctx.fillStyle='#ffee58'; ctx.fillRect(220,415,14,50);
+    const X=520+d*400, h=70+d*70;
+    ctx.fillStyle='rgba(255,235,59,.45)'; ctx.beginPath(); ctx.moveTo(234,418); ctx.lineTo(X,440-h); ctx.lineTo(X,440+h); ctx.lineTo(234,462); ctx.fill();
+    ctx.fillStyle=`rgba(255,213,0,${1-d*.75})`; ctx.fillRect(X,440-h,18,h*2);
+    txt(d<.5?'距離 1：亮度 1':'距離 2：面積 ×4 → 亮度 ¼',X-60,620,34); }
+  if(t>=S[7]){ const s=pop(t,S[7]); scaleAt(640,450,s,()=>{ ctx.save(); ctx.translate(640,450); ctx.rotate(-.08); card(-300,-80,600,160,'#ffebee','#e53935'); txt('E ∝ 1 ／ r²',0,0,72,'#e53935'); ctx.restore(); }); }
+},
+// 4 向量相加
+(t,S,T)=>{
+  title('多個電荷：向量相加','E_P ＝ E₁ ＋ E₂ ＋ E₃');
+  const P=[760,340], qs=[{x:420,y:500,q:1,n:'+Q₁',c:'#e53935',L:170},{x:600,y:250,q:-1,n:'−Q₂',c:'#1e88e5',L:130},{x:880,y:590,q:1,n:'+Q₃',c:'#8e24aa',L:150}];
+  const vec=qs.map(c=>{ let dx=P[0]-c.x, dy=P[1]-c.y, m=Math.hypot(dx,dy); dx/=m; dy/=m; if(c.q<0){dx=-dx;dy=-dy;} return [dx*c.L,dy*c.L]; });
+  qs.forEach((c,i)=>{ const s=pop(t,S[1]-.2+i*.5); if(s) scaleAt(c.x,c.y,s,()=>{ drawCharge(ctx,c.x,c.y,c.q,26); txt(c.n,c.x-50,c.y+5,26,c.c); }); });
+  ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(P[0],P[1],7,0,7); ctx.fill(); txt('P',P[0]+10,P[1]+28,26);
+  const ga=seg(t,S[2],S[2]+1.5);
+  const wig=t>S[3]&&t<S[4]?Math.sin(T*10)*6:0;
+  if(t<S[4]+.3) vec.forEach((v,i)=>{ if(ga>i/3) { arrow(ctx,P[0],P[1],P[0]+v[0]+wig,P[1]+v[1],qs[i].c,5); txt(`E${'₁₂₃'[i]}`,P[0]+v[0]*1.15,P[1]+v[1]*1.15-14,26,qs[i].c); } });
+  if(t>S[3]&&t<S[4]) txt(qs.map(c=>c.q>0?'推':'拉').join('、')+'！一起拉 P 點',1040,150,30);
+  if(t>=S[4]){ const k=seg(t,S[4],S[5]); let x=P[0],y=P[1];
+    vec.forEach((v,i)=>{ const f=Math.min(1,Math.max(0,k*3-i)); if(f>0) arrow(ctx,x,y,x+v[0]*f,y+v[1]*f,qs[i].c,5); x+=v[0]; y+=v[1]; });
+    if(k>=1||t>S[5]){ const s=seg(t,S[5],S[5]+1); arrow(ctx,P[0],P[1],P[0]+(x-P[0])*s,P[1]+(y-P[1])*s,'#212121',9); if(s>.9) txt('E_P',x+30,y-20,34); } }
+  if(t>=S[5]) alpha(seg(t,S[5],S[5]+.5),()=>{ card(860,620,380,70,'#fff8e1'); txt('E_P ＝ E₁ ＋ E₂ ＋ E₃（向量）',1050,655,24); });
+},
+// 5 範例
+(t,S,T)=>{
+  title('範例練習');
+  board(60,110,1160,560);
+  chalk('範例 5-17',100,160,seg(t,S[1],S[1]+.5),30,'#ffeb3b');
+  chalk('q ＝ +3 C，F ＝ 6 N，求 E',100,215,seg(t,S[1],S[2]),32);
+  chalk('E ＝ F ／ q ＝ 6 ／ 3 ＝ 2 N/C',100,270,seg(t,S[2],S[3]-.5),36,'#a5d6a7');
+  chalk('範例 5-18',100,360,seg(t,S[3],S[3]+.5),30,'#ffeb3b');
+  chalk('Q ＝ 18 μC，r ＝ 3 m，求 E',100,415,seg(t,S[3],S[4]),32);
+  if(t>S[4]) { const s=pop(t,S[4]); scaleAt(1000,415,s,()=>{ card(870,385,280,60,'#fff59d'); txt('μ ＝ 10⁻⁶',1010,415,32,'#5d4037'); }); }
+  chalk('E ＝ 9×10⁹ × 18×10⁻⁶ ／ 3²',100,480,seg(t,S[5],S[6]-.3),34);
+  chalk('＝ 18×10³ ＝ 1.8×10⁴ N/C',150,545,seg(t,S[6],S[6]+2),38,'#a5d6a7');
+  if(t>S[6]+2.2) txt('✔',1100,545,60,'#ffeb3b');
+},
+// 6 介電係数
+(t,S,T)=>{
+  title('介電係數 ε','材料傳遞電場的能力');
+  // 電容器板
+  const px=180,pw=440,top=170,bot=500;
+  ctx.fillStyle='#90a4ae'; ctx.fillRect(px,top-18,pw,18); ctx.fillRect(px,bot,pw,18);
+  for(let i=0;i<7;i++){ drawCharge(ctx,px+30+i*63,top-9,1,11); drawCharge(ctx,px+30+i*63,bot+9,-1,11); }
+  ctx.strokeStyle='#455a64'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(px,top-9); ctx.lineTo(90,top-9); ctx.lineTo(90,300); ctx.moveTo(90,370); ctx.lineTo(90,bot+9); ctx.lineTo(px,bot+9); ctx.stroke();
+  ctx.fillStyle='#ff9800'; ctx.fillRect(70,300,40,25); ctx.fillStyle='#424242'; ctx.fillRect(70,325,40,45);
+  const mats=[['空氣',1,'#e3f2fd'],['橡膠',3,'#fff3e0'],['水',88,'#e0f7fa']];
+  const mi=t<S[2]?0:t<S[3]?1:2, m=mats[mi];
+  ctx.fillStyle=m[2]; ctx.fillRect(px,top,pw,bot-top); txt(m[0]+`（εᵣ＝${m[1]}）`,px+pw/2,bot+50,26);
+  const nL=mi===0?5:mi===1?8:12;
+  for(let i=0;i<nL;i++){ const x=px+20+(pw-40)*(i+.5)/nL; arrow(ctx,x,top+4,x,bot-6,'rgba(26,162,96,.6)',3); }
+  const al=t<S[1]?0:seg(t,S[1],S[1]+2.5);
+  for(let r=0;r<4;r++) for(let c=0;c<7;c++){ const seed=Math.sin(r*7.1+c*3.3)*10, a0=seed, a=a0*(1-al)+Math.sin(T*3+r+c)*.08*al; dipole(px+40+c*60,top+50+r*80,a); }
+  if(t>S[1]&&t<S[3]) txt('分子轉向排隊 → 極化',px+pw/2,130,26,'#6a1b9a');
+  // 右側卡片
+  if(t>S[3]) { const s=pop(t,S[3]); scaleAt(950,170,s,()=>{ card(720,120,480,100,'#fff8e1'); txt('ε ＝ D ／ E',960,170,46); }); txt('單位：F/m',960,240,24,'#607d8b'); }
+  if(t>S[5]) alpha(seg(t,S[5],S[5]+.5),()=>{ card(720,270,480,80); txt('ε₀ ＝ 8.85×10⁻¹² F/m（真空）',960,310,26); });
+  if(t>S[6]) alpha(seg(t,S[6],S[6]+.5),()=>{ card(720,365,480,80); txt('ε ＝ ε₀ × εᵣ（εᵣ 無單位）',960,405,28,'#c62828'); });
+  if(t>S[7]){ const data=[['真空',1],['空氣',1.00054],['橡膠',3],['石墨',13.5],['水',88]], g=seg(t,S[7],S[7]+2);
+    card(720,460,480,200); data.forEach((d,i)=>{ const w=Math.max(4,Math.log10(d[1]*10)/Math.log10(880)*300*g); txt(d[0],770,490+i*36,20,C.ink); ctx.fillStyle=['#90a4ae','#64b5f6','#ffb74d','#757575','#26c6da'][i]; ctx.fillRect(810,478+i*36,w,24); txt(d[0]==='石墨'?'12～15':String(d[1]),820+w+30,490+i*36,18,'#455a64','left'); }); }
+},
+// 7 範例 5-19 5-20
+(t,S,T)=>{
+  title('範例練習');
+  board(60,110,1160,560);
+  chalk('範例 5-19',100,160,seg(t,S[0],S[0]+.5),30,'#ffeb3b');
+  chalk('εᵣ ＝ 10 → 真空的 10 倍',100,215,seg(t,S[0],S[1]-.3),32);
+  chalk('ε ＝ ε₀ × εᵣ ＝ 8.85×10⁻¹² × 10 ＝ 8.85×10⁻¹¹ F/m',100,275,seg(t,S[1],S[2]-.5),32,'#a5d6a7');
+  chalk('範例 5-20',100,380,seg(t,S[2],S[2]+.5),30,'#ffeb3b');
+  chalk('D ＝ 10⁻⁴ C/m²，E ＝ 10⁶ V/m',100,435,seg(t,S[2],S[3]-.3),32);
+  chalk('ε ＝ D ／ E ＝ 10⁻⁴ ／ 10⁶ ＝ 10⁻¹⁰ F/m',100,500,seg(t,S[3],S[3]+2.5),34,'#a5d6a7');
+  if(t>S[3]+2.7) txt('✔',1100,500,60,'#ffeb3b');
+},
+// 8 介質強度
+(t,S,T)=>{
+  title('介質強度','材料能承受的最大電壓');
+  if(t<S[3]){
+    const load=seg(t,S[0],S[2]), shake=load>.6?Math.sin(T*30)*load*5:0, broke=t>S[2];
+    const x=420+shake,y=470;
+    ctx.fillStyle=broke?'#bcaaa4':'#ffcc80'; ctx.beginPath(); ctx.roundRect(x-70,y-80,140,150,40); ctx.fill();
+    ctx.fillStyle='#263238'; ctx.beginPath(); ctx.arc(x-25,y-30,6,0,7); ctx.arc(x+25,y-30,6,0,7); ctx.fill();
+    ctx.strokeStyle='#263238'; ctx.lineWidth=4; ctx.beginPath(); broke?ctx.arc(x,y+20,18,Math.PI,0):ctx.arc(x,y,18,.2,Math.PI-.2); ctx.stroke();
+    txt('材料',x,y+95,26);
+    const bar=y-150-(broke?0:0); ctx.fillStyle='#455a64'; ctx.fillRect(x-200,bar,400,14);
+    const ws=30+load*40; ctx.fillStyle='#e53935'; ctx.beginPath(); ctx.roundRect(x-230,bar-ws/2+7,40,ws,8); ctx.roundRect(x+190,bar-ws/2+7,40,ws,8); ctx.fill();
+    txt(`${Math.round(load*100)} 萬伏特`,x,bar-50,30,'#e53935');
+    ctx.strokeStyle='#ffcc80'; ctx.lineWidth=12; ctx.beginPath(); ctx.moveTo(x-60,y-40); ctx.lineTo(x-120,bar+7); ctx.moveTo(x+60,y-40); ctx.lineTo(x+120,bar+7); ctx.stroke();
+    if(broke){ for(let k=0;k<3;k++) bolt(x-40+k*40,bar+10,x-80+k*80,y+70,T+k); const s=pop(t,S[2]); scaleAt(900,300,s,()=>txt('啪！擊穿 → 電弧',900,300,56,'#ff6f00')); }
+    else if(t>S[1]) { card(760,250,440,110,'#fff8e1'); txt('最大外加電壓',980,285,30); txt('＝ 介質強度',980,330,34,C.line); }
+  } else if(t<S[5]){
+    const data=[['空氣',3],['聚乙烯 PE','19～160',90],['蠟紙','40～60',50],['蒸餾水','65～70',67],['雲母',118]], g=seg(t,S[3],S[3]+2);
+    txt('表 5-3（百萬伏特／公尺）',640,140,30,'#607d8b');
+    data.forEach((d,i)=>{ const v=d[2]||d[1], w=Math.max(6,v/120*700*g), hl=(i===0&&t<S[4])||(i===4&&t>=S[4]);
+      txt(d[0],260,220+i*80,28,C.ink,'right'); ctx.fillStyle=hl?'#ff7043':'#90caf9'; ctx.fillRect(290,198+i*80,w,44); txt(String(d[1]),300+w+20,220+i*80,26,'#455a64','left'); });
+    txt('真空：10¹²（超出圖表！）',640,640,26,'#8e24aa');
+  } else {
+    const g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#1a237e'); g.addColorStop(1,'#37474f'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#546e7a'; for(let i=0;i<5;i++){ ctx.beginPath(); ctx.ellipse(250+i*200,110,150,60,0,0,7); ctx.fill(); }
+    ctx.fillStyle='#263238'; [[100,140],[260,220],[420,170],[600,260],[780,190],[960,240],[1120,160]].forEach(([x,h])=>ctx.fillRect(x,H-h,130,h));
+    if(Math.sin(T*3)>-.3) bolt(640,150,600,H-260,T,'#fffde7',7);
+    txt('閃電 ＝ 空氣被擊穿的超大電弧',640,330,46,'#fff59d');
+  }
+},
+// 9 回顧
+(t,S,T)=>{
+  title('重點回顧');
+  const cards=[['🎯','電場強度','E ＝ F/q ＝ KQ/r²'],['➕','多個電荷','向量相加'],['🧲','介電係數','ε ＝ D/E ＝ ε₀εᵣ'],['⚡','介質強度','最大電壓極限']];
+  cards.forEach((c,i)=>{ const s=seg(t,S[i+1],S[i+1]+.6); if(!s) return; const x=70+i*290;
+    ctx.save(); ctx.globalAlpha=s; ctx.translate(0,(1-s)*40); card(x,180,260,320); txt(c[0],x+130,270,70); txt(c[1],x+130,380,34,C.line); txt(c[2],x+130,440,22,'#455a64'); ctx.restore(); });
+  if(t>S[5]) txt('看到閃電 ＝ 空氣撐不住電場！',640,600,40,'#e53935');
+},
+// 10 參考資料
+(t,S,T)=>{
+  title('參考資料');
+  const a=seg(t,.2,1);
+  alpha(a,()=>{
+    card(100,140,1080,420);
+    txt('莊凱喬、劉政鑫（編著）。《基本電學（上冊）》。科友圖書。',640,220,32);
+    txt('（108 新課綱　技術型高級中等學校電機與電子群）',640,270,24,'#607d8b','center','normal');
+    txt('第 5 章 5-3-3 電場強度、介電係數、介質強度',640,320,26,'#455a64','center','normal');
+    txt('PhET Interactive Simulations, University of Colorado Boulder：Charges and Fields',640,400,24,'#455a64','center','normal');
+    txt('互動練習：liuchenghsin.github.io/basic-electricity-interactive/electric-intensity/',640,470,24,C.line);
+  });
+  txt('旁白：雲端語音（Microsoft Edge TTS 曉臻）',640,620,20,'#90a4ae','center','normal');
+}
+];
+
+const N=SCENES.length;
+const durOf=i=>i<TXT.length?(au.duration||1):REF_DUR;
+function subFor(i,t){ if(i>=TXT.length) return ''; const S=TIMING[i]; let k=-1; for(let j=0;j<S.length;j++) if(t>=S[j]-.05) k=j; return k<0?'':disp(TXT[i][k]); }
+function drawSub(s){ if(!s) return; ctx.font=`bold 30px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  const w=ctx.measureText(s).width+40; ctx.fillStyle='rgba(0,0,0,.62)'; ctx.beginPath(); ctx.roundRect(640-w/2,666,w,46,10); ctx.fill(); ctx.fillStyle='#fff'; ctx.fillText(s,640,690); }
+function paint(i,t,D){ ctx.setTransform(1.5,0,0,1.5,0,0); ctx.fillStyle=C.bg; ctx.fillRect(0,0,W,H); SCENES[i](t,TIMING[i]||[],t,D); drawSub(subFor(i,t)); }
+
+let idx=0, playing=false, refT0=0;
+const bar=document.getElementById('bar');
+TITLES.forEach((tt,i)=>{ const b=document.createElement('button'); b.textContent=`${i}. ${tt}`; b.onclick=()=>go(i); bar.appendChild(b); });
+function go(i){ idx=i; playing=true; document.getElementById('start').style.display='none'; [...bar.children].forEach((b,j)=>b.classList.toggle('on',j===i));
+  if(i<TXT.length){ au.src=`audio/s${i}.mp3`; au.play(); } else { au.pause(); refT0=performance.now(); } }
+au.onended=()=>{ if(idx<N-1) go(idx+1); };
+document.getElementById('start').onclick=()=>go(0);
+cv.onclick=()=>{ if(!playing||idx>=TXT.length) return; au.paused?au.play():au.pause(); };
+function frame(){ const t=idx<TXT.length?(au.currentTime||0):(performance.now()-refT0)/1000; paint(idx,t,durOf(idx)); requestAnimationFrame(frame); }
+window.renderAt=(i,t,D)=>paint(i,t,D);
+window.SCENE_COUNT=N; window.REF_DUR=REF_DUR;
+if(!location.search.includes('render')) frame();
+</script></body></html>
