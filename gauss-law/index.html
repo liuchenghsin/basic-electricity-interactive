@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高斯定律｜3D 互動練習</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang TC","Noto Sans TC",sans-serif;background:#f4f1ea;color:#263238}
+header{background:#1aa260;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{margin:0;font-size:22px}header a{color:#fff}
+#tabs{display:flex;gap:6px;flex-wrap:wrap}
+#tabs button{background:#ffffff33;color:#fff;font-weight:bold}#tabs button.on{background:#fff;color:#1aa260}
+main{max-width:1180px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr 380px;gap:18px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.stage{background:#fdfaf3;border-radius:14px;box-shadow:0 2px 10px #0001;overflow:hidden;position:relative}
+.stage small{position:absolute;left:12px;bottom:8px}
+canvas{width:100%;display:block;touch-action:none;cursor:grab}
+.panel{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px #0001}
+.panel h2{margin:0 0 6px;color:#1aa260}
+.analogy{background:#fff8e1;border-left:5px solid #ffb300;padding:10px 12px;border-radius:6px;margin:12px 0}
+.task{background:#e8f5e9;border-left:5px solid #1aa260;padding:10px 12px;border-radius:6px;margin:12px 0}
+.ok{color:#2e7d32}.no{color:#c62828}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:#eceff1;margin:3px}
+button.pri{background:#1aa260;color:#fff}button.on{background:#ff9800;color:#fff}
+label{display:block;margin:8px 0 2px;font-weight:bold}input[type=range]{width:100%}input[type=text]{font:inherit;padding:6px 10px;border:1px solid #b0bec5;border-radius:8px}
+.formula{font-size:20px;text-align:center;background:#f5f5f5;border-radius:8px;padding:8px;margin:10px 0}
+.q{font-size:19px;line-height:1.7;background:#fafafa;border-radius:10px;padding:14px;margin:10px 0}
+.sol{background:#f1f8e9;border-radius:8px;padding:10px;margin-top:8px;line-height:1.8}
+.score{font-size:20px;font-weight:bold;color:#1aa260}
+.row{display:flex;gap:8px;align-items:center}.row label{margin:0;min-width:80px}
+small{color:#78909c}
+</style></head><body>
+<header><h1>💦 高斯定律｜3D 互動練習</h1>
+<div id="tabs"></div><div><a href="animation.html">▶ 動畫</a>　<a href="../index.html">首頁</a></div></header>
+<main><div class="stage"><canvas id="cv" width="800" height="600"></canvas><small>🖱️ 在畫面上拖曳可旋轉 3D</small></div><div class="panel" id="panel"></div></main>
+<script src="common.js"></script>
+<script src="g3d.js"></script>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=800,H=600,$=id=>document.getElementById(id);
+const K=9e9, E0=8.85e-12;
+function txt(s,x,y,size=20,color='#263238',align='center'){ctx.fillStyle=color;ctx.font=`bold ${size}px "PingFang TC",sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function sup(n){ return String(n).split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)]||(c==='-'?'⁻':c)).join(''); }
+function sci(v,d=3){ if(v===0) return '0'; const e=Math.floor(Math.log10(Math.abs(v))); if(e>=-2&&e<5) return (+v.toPrecision(d)).toString(); const m=+(v/10**e).toPrecision(d); return `${m}×10${sup(e)}`; }
+Object.assign(G3.cam,{cx:400,cy:310,s:1,yaw:.6,pitch:.35,f:900});
+let drag=null, auto=true;
+cv.addEventListener('pointerdown',e=>{ drag=[e.clientX,e.clientY]; auto=false; cv.style.cursor='grabbing'; });
+window.addEventListener('pointermove',e=>{ if(!drag) return; G3.cam.yaw+=(e.clientX-drag[0])*.01; G3.cam.pitch=Math.max(-1.3,Math.min(1.3,G3.cam.pitch+(e.clientY-drag[1])*.01)); drag=[e.clientX,e.clientY]; });
+window.addEventListener('pointerup',()=>{ drag=null; cv.style.cursor='grab'; });
+const LC={}; const lines=(cs,n)=>{ const k=JSON.stringify(cs)+n; if(!LC[k]){ LC[k]=G3.lines(cs,n); if(Object.keys(LC).length>40) for(const x in LC){ delete LC[x]; break; } } return LC[k]; };
+function stat(cr,n){ const net=cr.out.length-cr.inn.length; return `穿出 <b style="color:#e53935">${cr.out.length}</b> 條　穿入 <b style="color:#1e88e5">${cr.inn.length}</b> 條<br>淨條數 ＝ <b>${net}</b>　→　ψ ＝ ${net}／${n} ＝ <b>${+(net/n).toFixed(2)} 單位電荷</b>`; }
+let draw=()=>{};
+
+const MODES=[
+// ---------- 1 高斯面實驗室 ----------
+{name:'① 高斯面實驗室', init(){
+  $('panel').innerHTML=`<h2>3D 高斯面實驗室</h2>
+  <div class="analogy">💦 灑水器噴出的水量固定，不管罩子是什麼形狀，穿出去的總水量都一樣。</div>
+  <div class="formula">ψ_總 ＝ Q_內</div>
+  <label>高斯面形狀</label><div id="shape"></div>
+  <label>高斯面大小：<span id="av"></span></label><input type="range" id="a" min="60" max="220" value="140">
+  <label>電荷 Q：<span id="qv"></span>（單位電荷）</label><input type="range" id="q" min="-3" max="3" value="1">
+  <label>電荷位置 x：<span id="xv"></span></label><input type="range" id="x" min="-280" max="280" value="0">
+  <label>電荷位置 y：<span id="yv"></span></label><input type="range" id="y" min="-200" max="200" value="0">
+  <div id="st" class="formula" style="font-size:17px;line-height:1.7"></div>
+  <div class="task">🎯 任務：① 換形狀、調大小，淨條數會變嗎？　② 把電荷移出高斯面，淨條數變多少？<div id="fb"></div></div>
+  <small>每單位電荷畫 30 條電力線；紅點＝穿出，藍點＝穿入。</small>`;
+  let shape='sphere'; const shapes=[['sphere','球'],['cube','立方體'],['ellipsoid','橢球']];
+  const sb=()=>$('shape').innerHTML=shapes.map(([k,n])=>`<button class="${k===shape?'on':''}" onclick="setShape('${k}')">${n}</button>`).join(''); window.setShape=k=>{shape=k;sb();}; sb();
+  draw=()=>{ const a=+$('a').value, q=+$('q').value, x=+$('x').value, y=+$('y').value; $('av').textContent=a; $('qv').textContent=(q>0?'+':'')+q; $('xv').textContent=x; $('yv').textContent=y;
+    const S={type:shape,a,c:[0,0,0]}, n=30;
+    if(q===0){ G3.surface(ctx,S); $('st').innerHTML='Q ＝ 0：沒有電力線'; return; }
+    const L=lines([{p:[x,y,0],q}],n); G3.drawLines(ctx,L,'26,162,96',1,1.5); G3.surface(ctx,S); const cr=G3.crossings(L,S); G3.dots(ctx,cr.out,'#e53935',5); G3.dots(ctx,cr.inn,'#1e88e5',5); G3.charge(ctx,[x,y,0],q,18);
+    const inside=G3.inside(S,[x,y,0])<0; $('st').innerHTML=stat(cr,n)+`<br>電荷在高斯面<b>${inside?'內':'外'}</b>，Q_內 ＝ ${inside?q:0}`;
+    $('fb').innerHTML=inside?'<span class="ok">電荷在裡面：淨電通量 ＝ Q（形狀、大小、位置都不影響）</span>':'<span class="ok">電荷在外面：穿入 ＝ 穿出，淨電通量 ＝ 0</span>'; };
+}},
+// ---------- 2 多電荷 ----------
+{name:'② 多個電荷', init(){
+  const cs=[{x:-60,q:2,on:true},{x:60,q:-1,on:true},{x:250,q:1,on:false}];
+  $('panel').innerHTML=`<h2>多個電荷：只算包住的淨電荷</h2>
+  <div class="analogy">🚪 高斯面就像一扇門：裡面有正有負就相加減；外面的電荷一進一出，不算數。</div>
+  <div class="formula">ψ_總 ＝ Q₁ ＋ Q₂ ＋ …（只算面內）</div>
+  <div id="ctl"></div><div id="st" class="formula" style="font-size:17px;line-height:1.7"></div>
+  <div class="task">🎯 任務：讓淨電通量為 0，但高斯面內仍有電荷（提示：一正一負、電量相同）。<div id="fb"></div></div>
+  <small>高斯面：半徑 150 的球；每單位電荷 24 條電力線。</small>`;
+  const ctl=()=>$('ctl').innerHTML=cs.map((c,i)=>`<div style="border-top:1px solid #eee;padding:4px 0"><b>Q${i+1}</b> <button onclick="tg(${i})">${c.on?'移除':'加入'}</button>
+    <div class="row"><label>電量 ${c.q>0?'+':''}${c.q}</label><input type="range" min="-3" max="3" value="${c.q}" oninput="sv(${i},'q',this.value)"></div>
+    <div class="row"><label>x ＝ ${c.x}</label><input type="range" min="-280" max="280" step="10" value="${c.x}" oninput="sv(${i},'x',this.value)"></div></div>`).join('');
+  window.tg=i=>{cs[i].on=!cs[i].on;ctl();}; window.sv=(i,k,v)=>{cs[i][k]=+v;ctl();}; ctl();
+  draw=()=>{ const S={type:'sphere',a:150,c:[0,0,0]}, n=24, act=cs.filter(c=>c.on&&c.q).map((c,i)=>({p:[c.x,(cs.indexOf(c)-1)*40,0],q:c.q}));
+    if(!act.length){ G3.surface(ctx,S); return; }
+    const L=lines(act,n); G3.drawLines(ctx,L,'26,162,96',1,1.4); G3.surface(ctx,S); const cr=G3.crossings(L,S); G3.dots(ctx,cr.out,'#e53935',5); G3.dots(ctx,cr.inn,'#1e88e5',5);
+    act.forEach(c=>{ const s=G3.charge(ctx,c.p,c.q,16); txt((c.q>0?'+':'')+c.q,s[0],s[1]-26,16); });
+    const Qin=act.filter(c=>G3.inside(S,c.p)<0).reduce((a,c)=>a+c.q,0), hasIn=act.some(c=>G3.inside(S,c.p)<0);
+    $('st').innerHTML=stat(cr,n)+`<br>面內淨電荷 Q_內 ＝ <b>${Qin}</b>`;
+    $('fb').innerHTML=hasIn&&Qin===0?'<span class="ok">✔ 面內有電荷，但正負抵消，淨電通量 ＝ 0！</span>':''; };
+}},
+// ---------- 3 球面推導 ----------
+{name:'③ 推導 K＝1/4πε', init(){
+  $('panel').innerHTML=`<h2>球面推導：D、E 與 K</h2>
+  <div class="analogy">🍊 電通量 Q 平均攤在球面面積 4πr² 上；球越大，每平方公尺分到的越少。</div>
+  <label>電荷 Q：<span id="qv"></span> μC</label><input type="range" id="q" min="1" max="20" value="8">
+  <label>球面半徑 r：<span id="rv"></span> m</label><input type="range" id="r" min="0.5" max="4" step="0.5" value="1">
+  <div id="st" style="line-height:2;font-size:17px"></div>
+  <div class="task">🎯 把 r 從 1 m 調到 2 m：球面上的紅點數變了嗎？D 變成幾倍？<div id="fb"></div></div>`;
+  draw=()=>{ const Q=+$('q').value*1e-6, r=+$('r').value; $('qv').textContent=$('q').value; $('rv').textContent=r;
+    const A=4*Math.PI*r*r, D=Q/A, E=D/E0, Kc=1/(4*Math.PI*E0), R=50+r*45;
+    const L=lines([{p:[0,0,0],q:1}],40); G3.drawLines(ctx,L,'26,162,96',1,1.2); const S={type:'sphere',a:R,c:[0,0,0]}; G3.surface(ctx,S); const cr=G3.crossings(L,S); G3.dots(ctx,cr.out,'#e53935',4); G3.charge(ctx,[0,0,0],1,14);
+    txt(`紅點 ${cr.out.length} 個`,690,40,20,'#e53935');
+    $('st').innerHTML=`面積 A ＝ 4πr² ＝ <b>${sci(A)} m²</b><br>D ＝ Q ／ A ＝ <b>${sci(D)} C/m²</b><br>E ＝ D ／ ε₀ ＝ <b>${sci(E)} N/C</b><br>對照 E ＝ KQ／r² → K ＝ 1／(4πε₀) ＝ <b>${sci(Kc)}</b>`;
+    $('fb').innerHTML=r===2?'<span class="ok">✔ 紅點數一樣（電通量不變），面積變 4 倍 → D、E 都變成 ¼。</span>':''; };
+}},
+// ---------- 4 金屬球 ----------
+{name:'④ 3D 金屬球', init(){
+  $('panel').innerHTML=`<h2>3D 帶電金屬球</h2>
+  <div class="analogy">🟡 電荷互相排斥，在金屬球裡推來推去，最後全部均勻分布在球的表面。</div>
+  <button class="pri" id="go">⚡ 充電（放入電荷）</button>
+  <label>高斯球半徑 r：<span id="rv"></span>（金屬球半徑 R ＝ 120）</label><input type="range" id="r" min="20" max="260" value="60">
+  <div id="st" class="formula" style="font-size:17px;line-height:1.7"></div>
+  <div class="task">🎯 等電荷分布好後，把高斯球縮到金屬球裡面：包住多少電荷？電場是多少？<div id="fb"></div></div>`;
+  const N=60, R=120; let P=[];
+  const reset=()=>{ P=[...Array(N)].map(()=>{ const u=[Math.random()-.5,Math.random()-.5,Math.random()-.5]; return u.map(v=>v*90); }); }; reset(); $('go').onclick=reset;
+  draw=()=>{ // 互斥模擬，限制在球內
+    for(let it=0;it<2;it++){ const F=P.map(()=>[0,0,0]); for(let i=0;i<N;i++) for(let j=i+1;j<N;j++){ const d=[P[i][0]-P[j][0],P[i][1]-P[j][1],P[i][2]-P[j][2]], r2=d[0]**2+d[1]**2+d[2]**2+20, k=60/r2/Math.sqrt(r2); for(let m=0;m<3;m++){ F[i][m]+=d[m]*k; F[j][m]-=d[m]*k; } }
+      P=P.map((p,i)=>{ let q=[p[0]+F[i][0]*40,p[1]+F[i][1]*40,p[2]+F[i][2]*40]; const l=Math.hypot(...q); if(l>R) q=q.map(v=>v/l*R); return q; }); }
+    const r=+$('r').value; $('rv').textContent=r;
+    G3.surface(ctx,{type:'sphere',a:R,c:[0,0,0]},'161,118,47',.16);
+    P.map(p=>[p,G3.proj(p)]).sort((a,b)=>b[1][2]-a[1][2]).forEach(([p,q])=>{ ctx.globalAlpha=q[2]>0?.45:1; drawCharge(ctx,q[0],q[1],1,8*q[3]); ctx.globalAlpha=1; });
+    G3.surface(ctx,{type:'sphere',a:r,c:[0,0,0]},'30,136,229',.06);
+    const nin=P.filter(p=>Math.hypot(...p)<r-1).length, onSurf=P.filter(p=>Math.hypot(...p)>R-3).length;
+    // E–r 小圖
+    const gx=560,gy=560,gw=220,gh=90; ctx.strokeStyle='#455a64'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(gx,gy-gh-8); ctx.lineTo(gx,gy); ctx.lineTo(gx+gw,gy); ctx.stroke(); txt('E',gx-10,gy-gh,14); txt('r',gx+gw+8,gy,14);
+    ctx.strokeStyle='#e53935'; ctx.lineWidth=2.5; ctx.beginPath(); for(let x=0;x<=260;x+=2){ const X=gx+x/260*gw, Y=gy-(x<R?0:(R*R)/(x*x))*gh; x?ctx.lineTo(X,Y):ctx.moveTo(X,Y);} ctx.stroke();
+    const Xr=gx+r/260*gw, Yr=gy-(r<R?0:(R*R)/(r*r))*gh; ctx.fillStyle='#1e88e5'; ctx.beginPath(); ctx.arc(Xr,Yr,5,0,7); ctx.fill();
+    $('st').innerHTML=`表面電荷：${onSurf}／${N}<br>高斯球包住的電荷：<b>${nin}</b>／${N}<br>${r<R?'球內 → E ＝ 0':'球外 → E ＝ KQ／r²（和點電荷相同）'}`;
+    $('fb').innerHTML=onSurf>N*.9&&r<R?'<span class="ok">✔ 電荷都在表面，小高斯球包住 0 個 → E ＝ 0</span>':''; };
+}},
+// ---------- 5 觀念闖關 ----------
+{name:'⑤ 觀念闖關', init(){
+  const QS=[
+    {q:'高斯定律：穿出封閉曲面的總電通量等於？',opts:['曲面內的淨電荷','曲面外的電荷','曲面的面積','電場強度'],a:0,s:'ψ_總 ＝ Q_內，只看曲面內的淨電荷。'},
+    {q:'把同一個電荷的高斯面從球換成立方體，總電通量會？',opts:['變大','變小','不變','變成 0'],a:2,s:'形狀、大小都不影響，只要電荷在裡面，總電通量就是 Q。'},
+    {q:'電荷在高斯面外面時，穿過高斯面的淨電通量為？',opts:['Q','2Q','0','無法判斷'],a:2,s:'電力線一進一出，淨電通量 ＝ 0。'},
+    {q:'封閉曲面內有 +3 μC 和 −1 μC，外面有 +5 μC，總電通量為多少 μC？',a:2,u:'μC',s:'只算面內：+3 ＋（−1）＝ +2 μC'},
+    {q:'點電荷 Q ＝ 8 μC，半徑 2 m 的球面上電通密度 D ＝ ？',a:8e-6/(4*Math.PI*4),u:'C/m²',s:'D ＝ Q／4πr² ＝ 8×10⁻⁶／(4π×2²) ≈ 1.59×10⁻⁷ C/m²'},
+    {q:'K ＝ 1／(4πε₀) 中的 4π 來自？',opts:['球面面積 4πr²','圓周長 2πr','實驗誤差','光速'],a:0,s:'電通量平均分在球面面積 4πr² 上。'},
+    {q:'帶電金屬球內部的電場為何是 0？',opts:['內部高斯面沒有包住電荷','金屬不導電','電荷在球心','電位為 0'],a:0,s:'電荷都在表面，球內的高斯面 Q_內 ＝ 0 → E ＝ 0。'},
+    {q:'某介質中 D ＝ 2×10⁻⁶ C/m²，E ＝ 4×10⁴ V/m，介電係數 ε ＝ ？',a:5e-11,u:'F/m',s:'ε ＝ D／E ＝ 2×10⁻⁶／4×10⁴ ＝ 5×10⁻¹¹ F/m'},
+    {q:'平行板電容 C ＝ εA／d，可由下列哪組關係推得？',opts:['D＝Q/A、D＝εE、E＝V/d','F＝ma','V＝IR','P＝IV'],a:0,s:'Q／A ＝ εV／d → C ＝ Q／V ＝ εA／d'}];
+  const R=(a,b)=>Math.round(a+Math.random()*(b-a));
+  const GEN=[()=>{const a=R(1,9),b=R(1,9),c=R(1,9);return{q:`封閉曲面內有 +${a} μC、−${b} μC，曲面外有 +${c} μC，總電通量為多少 μC？`,a:a-b,u:'μC',s:`只算面內：${a} − ${b} ＝ ${a-b} μC`};},
+    ()=>{const Q=R(1,20),r=R(1,5);const D=Q*1e-6/(4*Math.PI*r*r);return{q:`點電荷 ${Q} μC，半徑 ${r} m 的球面上，電通密度 D ＝ ？`,a:D,u:'C/m²',s:`D ＝ ${Q}×10⁻⁶ ／ (4π×${r}²) ＝ ${sci(D)} C/m²`};}];
+  let n=0,score=0,cur;
+  const next=()=>{ cur=n<QS.length?{...QS[n]}:GEN[R(0,GEN.length-1)](); n++; render(); };
+  const render=()=>{ const inp=cur.opts?cur.opts.map((o,i)=>`<button style="display:block;width:100%;text-align:left" onclick="pick(${i})">${o}</button>`).join(''):`<input type="text" id="ans" placeholder="例如 1.59e-7" style="width:70%"> ${cur.u}<div><button class="pri" id="go">送出</button></div>`;
+    $('panel').innerHTML=`<h2>觀念闖關</h2><div class="score">第 ${n} 題　得分 ${score}</div><div class="q">${cur.q}</div>${inp}<div><button id="show">看詳解</button><button id="nx">下一題 →</button></div><div id="res"></div><small>科學記號可輸入 1.59e-7、1.59×10^-7；誤差 3% 內算正確。</small>`;
+    if(!cur.opts){ $('go').onclick=check; $('ans').onkeydown=e=>e.key==='Enter'&&check(); }
+    $('show').onclick=()=>$('res').innerHTML=`<div class="sol">📘 ${cur.s}</div>`; $('nx').onclick=next; };
+  const mark=ok=>{ if(ok&&!cur.done){score++;cur.done=1;} $('res').innerHTML=(ok?'<p class="ok">✔ 答對了！</p>':'<p class="no">✘ 再想想，或按「看詳解」。</p>')+(ok?`<div class="sol">📘 ${cur.s}</div>`:''); document.querySelector('.score').textContent=`第 ${n} 題　得分 ${score}`; };
+  window.pick=i=>mark(i===cur.a);
+  const parse=s=>parseFloat(s.replace(/\s/g,'').replace(/[×xX*]10\^?/,'e').replace(/⁻/g,'-').replace(/[－−]/g,'-'));
+  const check=()=>{ const v=parse($('ans').value); if(isNaN(v)) return $('res').innerHTML='<p class="no">請輸入數字</p>'; mark(Math.abs(v-cur.a)<=Math.abs(cur.a)*.03+1e-12); };
+  next();
+  draw=()=>{ const L=lines([{p:[0,0,0],q:1}],30); G3.drawLines(ctx,L,'26,162,96',1,1.4); const S={type:'sphere',a:150,c:[0,0,0]}; G3.surface(ctx,S); G3.dots(ctx,G3.crossings(L,S).out,'#e53935',5); G3.charge(ctx,[0,0,0],1,18); txt(`得分：${score}`,400,570,22,'#1aa260'); };
+}}
+];
+const tabs=$('tabs'); MODES.forEach((m,i)=>{ const b=document.createElement('button'); b.textContent=m.name; b.onclick=()=>sel(i); tabs.appendChild(b); });
+function sel(i){ [...tabs.children].forEach((b,j)=>b.classList.toggle('on',j===i)); MODES[i].init(); }
+function loop(){ if(auto) G3.cam.yaw+=.004; ctx.fillStyle='#fdfaf3'; ctx.fillRect(0,0,W,H); draw(); requestAnimationFrame(loop); }
+sel(0); requestAnimationFrame(loop);
+</script></body></html>

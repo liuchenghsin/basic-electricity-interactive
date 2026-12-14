@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高斯定律｜3D 動畫</title>
+<style>
+body{margin:0;background:#1d2228;display:flex;flex-direction:column;align-items:center;font-family:"PingFang TC","Noto Sans TC",sans-serif;color:#eee}
+#wrap{position:relative;width:min(96vw,1280px);aspect-ratio:16/9;margin-top:16px}
+canvas{width:100%;height:100%;border-radius:10px;background:#fdfaf3}
+#start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0008;border-radius:10px;cursor:pointer;font-size:32px}
+#bar{display:flex;gap:6px;margin:12px;flex-wrap:wrap;justify-content:center}
+#bar button{background:#37474f;color:#fff;border:0;padding:8px 12px;border-radius:6px;cursor:pointer;font-size:15px}
+#bar button.on{background:#1aa260}
+a{color:#8fd19e}
+</style></head><body>
+<div id="wrap"><canvas id="cv" width="1920" height="1080"></canvas><div id="start">▶ 點此開始播放</div></div>
+<div id="bar"></div>
+<p><a href="index.html">→ 互動練習</a>　<a href="../index.html">← 回首頁</a></p>
+<audio id="au"></audio>
+<script src="common.js"></script>
+<script src="g3d.js"></script>
+<script src="narration.js"></script>
+<script src="timing.js"></script>
+<script>
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), au=document.getElementById('au');
+const W=1280, H=720, FONT='"PingFang TC","Noto Sans TC",sans-serif';
+const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
+const seg=(t,a,b)=>ease((t-a)/(b-a));
+const pop=(t,a)=>{const x=(t-a)/.4; if(x<=0)return 0; if(x>=1)return 1; return 1+Math.sin(x*Math.PI)*.25*(1-x)+ (x-1)*0;};
+const disp=l=>Array.isArray(l)?l[0]:l;
+const REF_DUR=8;
+
+function title(t,sub){ ctx.fillStyle=C.ink; ctx.font=`bold 40px ${FONT}`; ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText(t,40,28);
+  if(sub){ ctx.font=`24px ${FONT}`; ctx.fillStyle='#607d8b'; ctx.fillText(sub,42,78);} }
+function txt(s,x,y,size=30,color=C.ink,align='center',w='bold'){ ctx.fillStyle=color; ctx.font=`${w} ${size}px ${FONT}`; ctx.textAlign=align; ctx.textBaseline='middle'; ctx.fillText(s,x,y); }
+function card(x,y,w,h,fill='#fff',stroke='#cfd8dc'){ ctx.fillStyle=fill; ctx.strokeStyle=stroke; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(x,y,w,h,16); ctx.fill(); ctx.stroke(); }
+function scaleAt(x,y,s,fn){ ctx.save(); ctx.translate(x,y); ctx.scale(s,s); ctx.translate(-x,-y); fn(); ctx.restore(); }
+function alpha(a,fn){ if(a<=0) return; ctx.save(); ctx.globalAlpha=Math.min(1,a); fn(); ctx.restore(); }
+
+// 探測員：+1C 小電荷戴黃色頭盔
+function probe(x,y,T,s=1,mood=0){
+  ctx.save(); ctx.translate(x,y+Math.sin(T*6)*3); ctx.scale(s,s);
+  drawCharge(ctx,0,0,1,26);
+  ctx.fillStyle='#ffca28'; ctx.beginPath(); ctx.arc(0,-8,28,Math.PI,0); ctx.fill(); ctx.fillRect(-32,-10,64,6);
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(-9,4,6,0,7); ctx.arc(9,4,6,0,7); ctx.fill();
+  ctx.fillStyle='#263238'; ctx.beginPath(); ctx.arc(-8+mood,5,3,0,7); ctx.arc(10+mood,5,3,0,7); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.font=`bold 15px ${FONT}`; ctx.textAlign='center'; ctx.fillText('+1C',0,-22);
+  ctx.restore();
+}
+function heater(x,y,T,glow=1){
+  ctx.fillStyle='#8d6e63'; ctx.beginPath(); ctx.roundRect(x-60,y-90,120,180,14); ctx.fill();
+  for(let i=0;i<4;i++){ ctx.fillStyle=`rgba(255,${90+i*20},40,${.7+.3*Math.sin(T*5+i)})`; ctx.fillRect(x-42,y-70+i*38,84,18); }
+  if(glow) for(let k=0;k<3;k++){ const r=((T*60+k*70)%210)+70; ctx.strokeStyle=`rgba(255,112,67,${(1-(r-70)/210)*glow})`; ctx.lineWidth=5; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.stroke(); }
+}
+function thermo(x,y,v){
+  ctx.fillStyle='#fff'; ctx.strokeStyle='#90a4ae'; ctx.lineWidth=3; ctx.beginPath(); ctx.roundRect(x-12,y-110,24,120,12); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x,y+18,20,0,7); ctx.fillStyle='#e53935'; ctx.fill();
+  ctx.fillStyle='#e53935'; ctx.fillRect(x-6,y+10-v*110,12,v*110);
+}
+function board(x,y,w,h){ ctx.fillStyle='#2e5d4b'; ctx.strokeStyle='#8d6e63'; ctx.lineWidth=10; ctx.beginPath(); ctx.roundRect(x,y,w,h,10); ctx.fill(); ctx.stroke(); }
+function chalk(s,x,y,a,size=32,color='#fff'){ if(a<=0) return; ctx.save(); ctx.beginPath(); ctx.font=`bold ${size}px ${FONT}`; const w=ctx.measureText(s).width; ctx.rect(x-4,y-size,(w+10)*Math.min(1,a),size*2); ctx.clip(); txt(s,x,y,size,color,'left'); ctx.restore(); }
+function bolt(x0,y0,x1,y1,T,color='#fff59d',w=5){
+  ctx.strokeStyle=color; ctx.lineWidth=w; ctx.shadowColor='#ffeb3b'; ctx.shadowBlur=20; ctx.beginPath(); ctx.moveTo(x0,y0);
+  const n=8; for(let i=1;i<n;i++){ const f=i/n; ctx.lineTo(x0+(x1-x0)*f+Math.sin(T*40+i*3)*14, y0+(y1-y0)*f+Math.cos(T*33+i)*6); }
+  ctx.lineTo(x1,y1); ctx.stroke(); ctx.shadowBlur=0;
+}
+function dipole(x,y,a){ ctx.save(); ctx.translate(x,y); ctx.rotate(a);
+  ctx.fillStyle='#ef9a9a'; ctx.beginPath(); ctx.ellipse(0,-7,9,8,0,Math.PI,0); ctx.fill();
+  ctx.fillStyle='#90caf9'; ctx.beginPath(); ctx.ellipse(0,7,9,8,0,0,Math.PI); ctx.fill();
+  ctx.fillStyle='#c62828'; ctx.font=`bold 11px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('+',0,-6);
+  ctx.fillStyle='#0d47a1'; ctx.fillText('−',0,7); ctx.restore(); }
+
+const LC={}; const cachedLines=(key,cs,n=24)=>LC[key]||(LC[key]=G3.lines(cs,n));
+function view(cx,cy,s,yaw,pitch=.35){ Object.assign(G3.cam,{cx,cy,s,yaw,pitch}); }
+function counter(x,y,label,n,color){ card(x,y,250,70,'#fff'); txt(label,x+80,y+35,22,'#455a64'); txt(String(n),x+195,y+35,34,color); }
+function lerp3(a,b,f){ return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f]; }
+const surfAt=(t,S,a=150)=>({type:'sphere',a,c:[0,0,0]});
+const SPH=G3.fib(70);
+const RND=SPH.map((p,i)=>[Math.sin(i*12.9)*90,Math.cos(i*7.3)*90,Math.sin(i*3.1+1)*90]);
+
+const SCENES=[
+// 0 開場：灑水器與罩子
+(t,S,T)=>{
+  view(640,380,1,T*.4);
+  const L=cachedLines('one',[{p:[0,0,0],q:1}],30);
+  G3.drawLines(ctx,L,'41,121,255',1,2);
+  const shapes=[{type:'sphere',a:110},{type:'sphere',a:110},{type:'sphere',a:190},{type:'cube',a:130},{type:'ellipsoid',a:150}];
+  const k=t<S[1]?0:t<S[2]?2:t<S[3]?3:4, Sf={...shapes[k],c:[0,0,0]};
+  if(t>.8){ G3.surface(ctx,Sf,'255,152,0',.08); const cr=G3.crossings(L,Sf); G3.dots(ctx,cr.out,'#e53935',5); counter(980,120,'穿出水量',cr.out.length-cr.inn.length,'#e53935'); }
+  const c=G3.proj([0,0,0]); ctx.fillStyle='#546e7a'; ctx.beginPath(); ctx.arc(c[0],c[1],16,0,7); ctx.fill(); txt('💦',c[0],c[1]-2,22);
+  txt(['小氣球','小氣球','大氣球','方盒子','歪歪的袋子'][k],200,140,36,'#e65100');
+  if(t>S[4]) { const s=pop(t,S[4]); scaleAt(640,640,s,()=>{ card(420,600,440,70,'#e8f5e9',C.line); txt('電場版：高斯定律',640,635,32,'#1b5e20'); }); }
+},
+// 1 複習
+(t,S,T)=>{
+  title('複習：電通量與電通密度');
+  view(460,390,1,.5+T*.25);
+  const L=cachedLines('one',[{p:[0,0,0],q:1}],30); G3.drawLines(ctx,L,'26,162,96',1,2); G3.charge(ctx,[0,0,0],1,22);
+  if(t>S[1]) alpha(seg(t,S[1],S[1]+.6),()=>{ card(820,150,400,100,'#fff8e1'); txt('ψ ＝ Q（庫侖）',1020,200,40); });
+  if(t>S[3]){ // 一小片面積
+    const a=55, z=200, V=[[-a,-a,z],[a,-a,z],[a,a,z],[-a,a,z]].map(v=>G3.proj(v));
+    ctx.fillStyle='rgba(255,193,7,.45)'; ctx.beginPath(); V.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.fill(); const c=G3.proj([0,0,z]); txt('A',c[0],c[1],24,'#e65100');
+    alpha(seg(t,S[4],S[4]+.6),()=>{ card(820,290,400,100,'#e3f2fd'); txt('D ＝ ψ ／ A',1020,340,40,'#0d47a1'); }); }
+},
+// 2 高斯定律
+(t,S,T)=>{
+  title('高斯定律');
+  view(460,400,1,T*.35);
+  const L=cachedLines('one',[{p:[0,0,0],q:1}],30);
+  const k=t<S[5]?0:t<S[5]+2?0:t<S[6]?1:2, Sf={...[{type:'sphere',a:150},{type:'cube',a:120},{type:'ellipsoid',a:150}][k],c:[0,0,0]};
+  G3.drawLines(ctx,L,'26,162,96',1,1.6);
+  if(t>S[0]){ G3.surface(ctx,Sf); const cr=G3.crossings(L,Sf); G3.dots(ctx,cr.out,'#e53935',5); if(t>S[2]) counter(950,300,'穿出條數',cr.out.length,'#e53935'); }
+  G3.charge(ctx,[0,0,0],1,20);
+  if(t>S[1]&&t<S[2]+1) txt('高斯面（封閉曲面）',460,140,32,'#1e88e5');
+  if(t>S[4]) { const s=pop(t,S[4]); scaleAt(1000,180,s,()=>{ card(780,120,440,120,'#fff8e1','#ff9800'); txt('ψ_總 ＝ Q_內',1000,165,42); txt('穿出總電通量 ＝ 包住的電荷',1000,212,20,'#607d8b'); }); }
+  if(t>S[5]) txt(['球','方塊','橢球'][k]+'：條數不變！',1075,430,30,C.line);
+},
+// 3 位置與外部電荷
+(t,S,T)=>{
+  title('電荷在哪裡都可以？');
+  view(500,400,1,.4+T*.25);
+  const Sf={type:'sphere',a:160,c:[0,0,0]}; let cs,key,lab;
+  if(t<S[3]){ const off=seg(t,S[0],S[1]+1)*95; cs=[{p:[off,0,0],q:1}]; key='off'+Math.round(off/5); lab='偏到一邊'; }
+  else if(t<S[4]){ cs=[{p:[-60,0,0],q:2},{p:[70,30,0],q:-1}]; key='pm'; lab='+2 與 −1'; }
+  else { const x=215; cs=[{p:[x,0,0],q:1}]; key='out'; lab='電荷在外面'; }
+  const nn=key==='out'?90:24; const L=cachedLines(key,cs,nn); G3.drawLines(ctx,L,'26,162,96',1,1.6); G3.surface(ctx,Sf);
+  const cr=G3.crossings(L,Sf); G3.dots(ctx,cr.out,'#e53935',5); G3.dots(ctx,cr.inn,'#1e88e5',5);
+  cs.forEach(c=>{ const s=G3.charge(ctx,c.p,c.q,18); txt((c.q>0?'+':'')+c.q,s[0],s[1]-30,20,c.q>0?'#c62828':'#1565c0'); });
+  txt(lab,500,140,34,'#e65100');
+  counter(950,180,'穿出（紅）',cr.out.length,'#e53935'); counter(950,270,'穿入（藍）',cr.inn.length,'#1e88e5');
+  card(950,360,250,80,'#fff8e1'); txt('淨條數',1030,400,24,'#455a64'); txt(String(cr.out.length-cr.inn.length),1140,400,38,C.ink);
+  txt(`（每單位電荷 ${nn} 條）`,1075,465,18,'#78909c');
+  if(t>S[7]) { const s=pop(t,S[7]); scaleAt(1075,560,s,()=>{ card(900,520,350,80,'#e8f5e9',C.line); txt('只算包在裡面的！',1075,560,30,'#1b5e20'); }); }
+},
+// 4 推導 K
+(t,S,T)=>{
+  title('用高斯定律推出 K ＝ 1／(4πε)');
+  const peel=seg(t,S[2],S[2]+2);
+  if(t<S[7]){
+    view(330,400,1,.3+T*.3);
+    const L=cachedLines('one',[{p:[0,0,0],q:1}],30);
+    alpha(1-peel*.7,()=>{ G3.drawLines(ctx,L,'26,162,96',1,1.4); G3.surface(ctx,{type:'sphere',a:150,c:[0,0,0]}); G3.charge(ctx,[0,0,0],1,18);
+      const e=G3.proj([150,0,0]); const c=G3.proj([0,0,0]); ctx.strokeStyle='#e65100'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(c[0],c[1]); ctx.lineTo(e[0],e[1]); ctx.stroke(); txt('r',(c[0]+e[0])/2,(c[1]+e[1])/2-16,26,'#e65100'); });
+    if(peel>0){ const w=260*peel, h=140*peel; ctx.fillStyle='rgba(30,136,229,.25)'; ctx.strokeStyle='#1e88e5'; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(330-w/2,400-h/2,w,h,10); ctx.fill(); ctx.stroke(); if(peel>.8) txt('面積 ＝ 4πr²',330,400,30,'#0d47a1'); }
+  } else {
+    view(220,400,1,.3+T*.3); const L=cachedLines('one',[{p:[0,0,0],q:1}],30);
+    G3.drawLines(ctx,L,'26,162,96',1,1.2); const a=G3.crossings(L,{type:'sphere',a:80,c:[0,0,0]}); G3.surface(ctx,{type:'sphere',a:80,c:[0,0,0]}); G3.dots(ctx,a.out,'#e53935',5); G3.charge(ctx,[0,0,0],1,14);
+    view(560,400,1,.3+T*.3); G3.drawLines(ctx,L,'26,162,96',1,1.2); const b=G3.crossings(L,{type:'sphere',a:160,c:[0,0,0]}); G3.surface(ctx,{type:'sphere',a:160,c:[0,0,0]}); G3.dots(ctx,b.out,'#e53935',5); G3.charge(ctx,[0,0,0],1,14);
+    txt('r：面積 1 份',220,580,24); txt('2r：面積 4 份 → 每份 ¼',560,620,24,'#e53935');
+  }
+  const rows=[[S[3],'D ＝ Q ／ 4πr²','#0d47a1'],[S[4],'E ＝ Q ／ 4πεr²','#455a64'],[S[5],'對照 E ＝ KQ／r²','#455a64'],[S[5]+1.5,'K ＝ 1 ／ 4πε','#c62828'],[S[6],'＝ 1／(4π×8.85×10⁻¹²) ≈ 9×10⁹','#2e7d32']];
+  card(720,130,520,420,'#fff8e1'); rows.forEach(([a,s,c],i)=>alpha(seg(t,a,a+.6),()=>txt(s,980,180+i*80,i===3?44:i===4?24:32,c)));
+},
+// 5 ε = D/E
+(t,S,T)=>{
+  title('ε ＝ D ／ E 的意義');
+  const cx=420,cy=390, med=seg(t,S[1],S[1]+1.5);
+  if(med>0){ ctx.fillStyle=`rgba(0,188,212,${.15*med})`; ctx.beginPath(); ctx.arc(cx,cy,260,0,7); ctx.arc(cx,cy,60,0,7,true); ctx.fill();
+    for(let i=0;i<14;i++){ const a=i/14*Math.PI*2, rr=170; ctx.globalAlpha=med; dipole(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr,a-Math.PI/2+(1-med)*Math.sin(i*5)*2); ctx.globalAlpha=1; } }
+  drawCharge(ctx,cx,cy,1,40);
+  const shrink=seg(t,S[2],S[2]+1.5);
+  arrow(ctx,cx+60,cy-30,cx+330,cy-30,'#1e88e5',8); txt('D（只看電荷，不變）',cx+200,cy-70,24,'#1565c0');
+  arrow(ctx,cx+60,cy+40,cx+330-200*shrink,cy+40,'#e53935',8); txt('E（被極化抵消，變小）',cx+200,cy+90,24,'#c62828');
+  if(t>S[3]) { const s=pop(t,S[3]); scaleAt(1000,250,s,()=>{ card(800,190,400,110,'#fff8e1'); txt('ε ＝ D ／ E',1000,245,48); }); }
+  if(t>S[4]) alpha(seg(t,S[4],S[4]+.5),()=>{ card(800,340,400,90,'#e0f7fa'); txt('水 εᵣ ＝ 88 → E 剩 1／88',1000,385,28,'#006064'); });
+},
+// 6 3D 金屬球
+(t,S,T)=>{
+  title('3D：帶電金屬球');
+  view(470,400,1,.3+T*.3);
+  const R=150, f=seg(t,S[1],S[2]);
+  G3.surface(ctx,{type:'sphere',a:R,c:[0,0,0]},'161,118,47',.18);
+  const P=SPH.map((u,i)=>lerp3(RND[i],[u[0]*R,u[1]*R,u[2]*R],f));
+  P.map(p=>[p,G3.proj(p)]).sort((a,b)=>b[1][2]-a[1][2]).forEach(([p,q])=>{ ctx.globalAlpha=q[2]>0&&f>.9?.4:1; drawCharge(ctx,q[0],q[1],1,9*q[3]); ctx.globalAlpha=1; });
+  if(t>S[2]&&t<S[4]){ G3.surface(ctx,{type:'sphere',a:80,c:[0,0,0]},'30,136,229',.1); alpha(seg(t,S[2],S[2]+.5),()=>{ card(820,200,420,120,'#e3f2fd'); txt('小高斯球：Q_內 ＝ 0',1030,240,28,'#0d47a1'); if(t>S[3]) txt('→ 球內 E ＝ 0',1030,290,32,'#c62828'); }); }
+  if(t>S[4]){ const L=cachedLines('one',[{p:[0,0,0],q:1}],30); G3.drawLines(ctx,L.map(l=>l.filter(p=>Math.hypot(...p)>R)),'26,162,96',1,1.5);
+    G3.surface(ctx,{type:'sphere',a:240,c:[0,0,0]},'30,136,229',.05); alpha(seg(t,S[4],S[4]+.5),()=>{ card(820,360,420,120,'#e8f5e9'); txt('大高斯球：Q_內 ＝ Q',1030,400,28,'#1b5e20'); if(t>S[5]) txt('→ E ＝ KQ ／ r²',1030,450,32,'#c62828'); }); }
+},
+// 7 平行板
+(t,S,T)=>{
+  title('3D：平行板電容');
+  view(450,400,1,.55+Math.sin(T*.5)*.15,.45);
+  const a=170, plate=(y,col)=>{ const V=[[-a,y,-a],[a,y,-a],[a,y,a],[-a,y,a]].map(v=>G3.proj(v)); ctx.fillStyle=col; ctx.beginPath(); V.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.fill(); };
+  plate(-110,'rgba(66,165,245,.55)');
+  for(let i=-2;i<=2;i++) for(let j=-2;j<=2;j++){ const p=G3.proj([i*60,100,j*60]), q=G3.proj([i*60,-100,j*60]); arrow(ctx,p[0],p[1],q[0],q[1],'rgba(26,162,96,.7)',2); }
+  plate(110,'rgba(239,83,80,.55)');
+  for(let i=-2;i<=2;i++) for(let j=-2;j<=2;j++){ const p=G3.proj([i*60,112,j*60]); txt('+',p[0],p[1],16,'#b71c1c'); }
+  if(t>S[1]) G3.surface(ctx,{type:'cube',a:45,c:[0,110,0]},'255,152,0',.15);
+  const rows=[[S[1],'D ＝ Q ／ A','#0d47a1'],[S[2],'D ＝ εE，E ＝ V ／ d','#455a64'],[S[3],'Q ＝ (εA／d) × V','#455a64'],[S[3]+1.5,'C ＝ εA ／ d','#c62828']];
+  card(800,150,420,380,'#fff8e1'); rows.forEach(([b,s,c],i)=>alpha(seg(t,b,b+.6),()=>txt(s,1010,210+i*85,i===3?46:30,c)));
+},
+// 8 回顧
+(t,S,T)=>{
+  title('重點回顧');
+  const cards=[['💦','高斯定律','ψ_總 ＝ Q_內'],['🚪','外面電荷','一進一出 ＝ 0'],['🍊','K ＝ 1/4πε','4π 來自球面積'],['🟡','應用','球內 E＝0、C＝εA/d']];
+  cards.forEach((c,i)=>{ const s=seg(t,S[i+1],S[i+1]+.6); if(!s) return; const x=70+i*290;
+    ctx.save(); ctx.globalAlpha=s; ctx.translate(0,(1-s)*40); card(x,180,260,320); txt(c[0],x+130,270,70); txt(c[1],x+130,380,32,C.line); txt(c[2],x+130,440,21,'#455a64'); ctx.restore(); });
+  if(t>S[5]) txt('看到灑水器，就想起高斯定律！',640,600,40,'#e53935');
+},
+// 9 參考資料
+(t,S,T)=>{
+  title('參考資料');
+  alpha(seg(t,.2,1),()=>{
+    card(100,140,1080,420);
+    txt('莊凱喬、劉政鑫（編著）。《基本電學（上冊）》。科友圖書。',640,220,32);
+    txt('（108 新課綱　技術型高級中等學校電機與電子群）',640,270,24,'#607d8b','center','normal');
+    txt('第 5 章 5-3 電通量與電通密度、5-3-3 介電係數、5-3-5 帶電金屬球體（延伸補充）',640,320,24,'#455a64','center','normal');
+    txt('PhET Interactive Simulations, University of Colorado Boulder：Charges and Fields',640,400,24,'#455a64','center','normal');
+    txt('互動練習：liuchenghsin.github.io/basic-electricity-interactive/gauss-law/',640,470,24,C.line);
+  });
+  txt('旁白：雲端語音（Microsoft Edge TTS 曉臻）',640,620,20,'#90a4ae','center','normal');
+}
+];
+
+const N=SCENES.length;
+const durOf=i=>i<TXT.length?(au.duration||1):REF_DUR;
+function subFor(i,t){ if(i>=TXT.length) return ''; const S=TIMING[i]; let k=-1; for(let j=0;j<S.length;j++) if(t>=S[j]-.05) k=j; return k<0?'':disp(TXT[i][k]); }
+function drawSub(s){ if(!s) return; ctx.font=`bold 30px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  const w=ctx.measureText(s).width+40; ctx.fillStyle='rgba(0,0,0,.62)'; ctx.beginPath(); ctx.roundRect(640-w/2,666,w,46,10); ctx.fill(); ctx.fillStyle='#fff'; ctx.fillText(s,640,690); }
+function paint(i,t,D){ ctx.setTransform(1.5,0,0,1.5,0,0); ctx.fillStyle=C.bg; ctx.fillRect(0,0,W,H); SCENES[i](t,TIMING[i]||[],t,D); drawSub(subFor(i,t)); }
+
+let idx=0, playing=false, refT0=0;
+const bar=document.getElementById('bar');
+TITLES.forEach((tt,i)=>{ const b=document.createElement('button'); b.textContent=`${i}. ${tt}`; b.onclick=()=>go(i); bar.appendChild(b); });
+function go(i){ idx=i; playing=true; document.getElementById('start').style.display='none'; [...bar.children].forEach((b,j)=>b.classList.toggle('on',j===i));
+  if(i<TXT.length){ au.src=`audio/s${i}.mp3`; au.play(); } else { au.pause(); refT0=performance.now(); } }
+au.onended=()=>{ if(idx<N-1) go(idx+1); };
+document.getElementById('start').onclick=()=>go(0);
+cv.onclick=()=>{ if(!playing||idx>=TXT.length) return; au.paused?au.play():au.pause(); };
+function frame(){ const t=idx<TXT.length?(au.currentTime||0):(performance.now()-refT0)/1000; paint(idx,t,durOf(idx)); requestAnimationFrame(frame); }
+window.renderAt=(i,t,D)=>paint(i,t,D);
+window.SCENE_COUNT=N; window.REF_DUR=REF_DUR;
+if(!location.search.includes('render')) frame();
+</script></body></html>
