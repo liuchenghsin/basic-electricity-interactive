@@ -84,14 +84,14 @@ const MODES=[
 }},
 // ---------- 2 磁通量 ----------
 {name:'② 磁通量', init(){
-  $('panel').innerHTML=`<h2>磁通量 φ ＝ B × A</h2>
+  $('panel').innerHTML=`<h2>磁通量 φ ＝ B × A</h2><div class="formula" style="font-size:16px">前提：<b>磁場均勻</b>，且磁力線<b>垂直穿過</b>截面</div>
   <div class="analogy">🥅 在磁場中放一張網子，<b>穿過網子的磁力線總數</b>就是磁通量 φ；除以面積就是磁通密度 B。網子斜放時只算<b>垂直分量</b>。</div>
   <label>磁通密度 B：<span id="bv"></span> T（Wb/m²）</label><input type="range" id="b" min="1" max="100" value="90">
   <label>面積 A：<span id="av"></span> m²</label><input type="range" id="a" min="1" max="60" value="2">
-  <label>網子與磁力線夾角 θ：<span id="tv"></span>°</label><input type="range" id="t" min="0" max="90" value="90">
+  <label>網子平面與磁力線的夾角 θ（90° ＝ 垂直穿過）：<span id="tv"></span>°</label><input type="range" id="t" min="0" max="90" value="90">
   <div id="info" class="formula"></div>
-  <div class="task">🎯 範例 6-1：A ＝ 2 m²、垂直通過 180 Wb，B ＝ ？（試試 B ＝ 90）<br>立即練習：φ ＝ 300 Wb、B ＝ 5 T，面積 A ＝ ？請調出來！<div id="fb"></div></div>
-  <small>註：1 T ＝ 10⁴ 高斯（Gauss）</small>`;
+  <div class="task">🎯 範例 6-1：A ＝ 2 m²、垂直通過 180 Wb，B ＝ ？（試試 B ＝ 90）<br>立即練習：φ ＝ 300 Wb、B ＝ 5 T，面積 A ＝ ？請調出來！<br>🤔 先猜再試：B 不動、把面積加倍，B 和 φ 哪個會變？<div id="fb"></div></div>
+  <small>註：1 T ＝ 10⁴ 高斯（Gauss）。斜放時：φ ＝ BA sin θ（θ 是網子平面與磁力線的夾角）；若改用網子的「法線」與磁力線的夾角 θ′，寫成 φ ＝ BA cos θ′，兩者相同。</small>`;
   draw=T=>{const B=+$('b').value,A=+$('a').value,th=+$('t').value;$('bv').textContent=B;$('av').textContent=A;$('tv').textContent=th;
    const eff=Math.sin(th*Math.PI/180),phi=B*A*eff;
    const n=Math.round(4+B/100*16),gap=440/n;for(let i=0;i<n;i++){const y=60+i*gap+gap/2;ctx.strokeStyle='#5c8fa3';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(30,y);ctx.lineTo(770,y);ctx.stroke();const x=(T*120+i*53)%700+50;arrow(x-10,y,x+10,y,'#f0a500',2);}
@@ -108,7 +108,7 @@ const MODES=[
 {name:'③ 磁力與 H', init(){
   $('panel').innerHTML=`<h2>庫侖磁力定律・磁場強度</h2>
   <div class="analogy">🤼 兩個磁極在拔河：力和兩磁極強度的<b>乘積成正比</b>，和距離的<b>平方成反比</b>。同極相斥、異極相吸。</div>
-  <div class="formula">F ＝ K × m₁m₂ ／ r²<br><small>真空 K ＝ 1／(4πμ₀) ≈ 6.33×10⁴ N·m²/Wb²</small></div>
+  <div class="formula">F ＝ K × m₁m₂ ／ r²<br><small>真空 K ＝ 1／(4πμ₀) ≈ 6.33×10⁴ N·m²/Wb²</small></div><small>⚠️ 這是把磁極當成「點磁極」的理想模型。兩整塊磁鐵靠得很近時，距離加倍，吸力不一定剛好變成 1/4。</small>
   <label>m₁：<span id="v1"></span> ×10⁻⁴ Wb</label><input type="range" id="m1" min="1" max="200" value="9">
   <label>m₂：<span id="v2"></span> ×10⁻⁴ Wb</label><input type="range" id="m2" min="1" max="200" value="20">
   <label>距離 r：<span id="vr"></span> m</label><input type="range" id="r" min="0.5" max="5" step="0.5" value="3">
@@ -138,7 +138,7 @@ const MODES=[
   <label>磁路長度 ℓ：<span id="lv"></span> m</label><input type="range" id="l" min="1" max="40" value="20">
   <label>截面積 A：<span id="av"></span> m²</label><input type="range" id="a" min="0.01" max="0.2" step="0.01" value="0.02">
   <label>導磁係數 μ：<span id="uv"></span> ×10⁻⁵ H/m</label><input type="range" id="u" min="0.1" max="50" step="0.1" value="4">
-  <div id="info" class="formula" style="font-size:17px;text-align:left"></div>
+  <div id="info" class="formula" style="font-size:17px;text-align:left"></div><small>⚠️ 這裡把 μ 當成固定值（線性近似）。真實鐵心會飽和、有磁滯，μ 會隨 H 改變，見「⑤ 磁化與磁滯」。</small>
   <div class="task">🎯 範例 6-9 就是預設值，看看五個答案。<br>立即練習：匝數改 200、電流改 10 A，四個答案各變多少？<div id="fb"></div></div>`;
   draw=T=>{const N=+$('n').value,I=+$('i').value,l=+$('l').value,A=+$('a').value,u=+$('u').value*1e-5;['n','i','l','a','u'].forEach(k=>$(k+'v').textContent=$(k).value);
    const F=N*I,Hh=F/l,R=l/(u*A),phi=F/R,B=phi/A;
@@ -157,7 +157,7 @@ const MODES=[
   <label>外加磁場 H（線圈電流）：<span id="hv"></span></label><input type="range" id="h" min="-100" max="100" value="0">
   <button id="soft" class="sel">軟磁材料</button><button id="hard">硬磁材料</button><button id="reset">消磁重來</button>
   <div id="info" class="formula" style="font-size:17px"></div>
-  <div class="task">🎯 任務：<br>① 把 H 拉到最右（飽和），再拉回 0：B 有沒有回到 0？那就是<b>剩磁</b>。<br>② 再往左拉，B 在 H 多少時才變 0？那是<b>矯頑磁力</b>。<br>③ 換成硬磁材料再做一次，比較兩者曲線胖瘦。<div id="fb"></div></div>`;
+  <div class="task">🎯 任務：<br>① 把 H 拉到最右（飽和），再拉回 0：B 有沒有回到 0？那就是<b>剩磁</b>。<br>② 再往左拉，B 在 H 多少時才變 0？那是<b>矯頑磁力</b>。<br>③ 換成硬磁材料再做一次，比較兩者曲線胖瘦。<br>④ 想一想：同一個 H（例如 0），B 是不是只有一個值？這就是 B ＝ μH 只能當近似的原因。<div id="fb"></div></div>`;
   const mats={soft:{Hc:12,w:18,name:'軟磁'},hard:{Hc:55,w:22,name:'硬磁'}};let mat='soft',B=0,lastH=0,trail=[],seen={sat:false,rem:false,co:false};
   let r=5;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;const doms=Array.from({length:24},()=>rnd()*Math.PI*2);
   const setM=m=>{mat=m;$('soft').className=m==='soft'?'sel':'';$('hard').className=m==='hard'?'sel':'';reset();};
