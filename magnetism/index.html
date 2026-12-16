@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6-1 磁的特性｜互動練習</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang TC","Noto Sans TC",sans-serif;background:#f4f1ea;color:#263238}
+header{background:#1aa260;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{margin:0;font-size:22px}header a{color:#fff}
+#tabs{display:flex;gap:6px;flex-wrap:wrap}
+#tabs button{background:#ffffff33;color:#fff;font-weight:bold}#tabs button.on{background:#fff;color:#1aa260}
+main{max-width:1180px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr 380px;gap:18px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.stage{background:#fdfaf3;border-radius:14px;box-shadow:0 2px 10px #0001;overflow:hidden}
+canvas{width:100%;display:block;touch-action:none}
+.panel{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px #0001}
+.panel h2{margin:0 0 6px;color:#1aa260}
+.analogy{background:#fff8e1;border-left:5px solid #ffb300;padding:10px 12px;border-radius:6px;margin:12px 0}
+.task{background:#e8f5e9;border-left:5px solid #1aa260;padding:10px 12px;border-radius:6px;margin:12px 0}
+.ext{display:inline-block;background:#ffd23f;color:#123a44;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:bold;margin-left:6px}
+.ok{color:#2e7d32}.no{color:#c62828}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:#eceff1;margin:3px}
+button.pri{background:#1aa260;color:#fff}button.sel{background:#1aa260;color:#fff}
+label{display:block;margin:10px 0 2px;font-weight:bold}input[type=range]{width:100%}input[type=text]{font:inherit;padding:6px 10px;border:1px solid #b0bec5;border-radius:8px}
+.formula{font-size:20px;text-align:center;background:#f5f5f5;border-radius:8px;padding:8px;margin:10px 0;line-height:1.7}
+.q{font-size:19px;line-height:1.7;background:#fafafa;border-radius:10px;padding:14px;margin:10px 0}
+.sol{background:#f1f8e9;border-radius:8px;padding:10px;margin-top:8px;line-height:1.8}
+.score{font-size:20px;font-weight:bold;color:#1aa260}
+small{color:#78909c}
+</style></head><body>
+<header><h1>🧲 6-1 磁的特性</h1>
+<div id="tabs"></div><div><a href="animation.html">▶ 動畫</a>　<a href="../index.html">首頁</a></div></header>
+<main><div class="stage"><canvas id="cv" width="800" height="560"></canvas></div><div class="panel" id="panel"></div></main>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=800,H=560,$=id=>document.getElementById(id);
+const KM=6.33e4, MU0=4*Math.PI*1e-7;
+function txt(s,x,y,size=20,color='#263238',align='center'){ctx.fillStyle=color;ctx.font=`bold ${size}px "PingFang TC",sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function sup(n){ return String(n).split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)]||(c==='-'?'⁻':c)).join(''); }
+function sci(v,d=3){ if(v===0) return '0'; const e=Math.floor(Math.log10(Math.abs(v))); if(e>=-2&&e<5) return (+v.toPrecision(d)).toString(); const m=+(v/10**e).toPrecision(d); return `${m}×10${sup(e)}`; }
+function pos(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]; }
+function arrow(x1,y1,x2,y2,col,w=3){ctx.strokeStyle=ctx.fillStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();const a=Math.atan2(y2-y1,x2-x1),h=8+w*2;ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-h*Math.cos(a-.4),y2-h*Math.sin(a-.4));ctx.lineTo(x2-h*Math.cos(a+.4),y2-h*Math.sin(a+.4));ctx.fill();}
+function magnetBar(cx,cy,len,h,flip=false){const L=flip?['N','#e8453c']:['S','#3d8bd9'],R=flip?['S','#3d8bd9']:['N','#e8453c'];
+ ctx.fillStyle=L[1];ctx.fillRect(cx-len/2,cy-h/2,len/2,h);ctx.fillStyle=R[1];ctx.fillRect(cx,cy-h/2,len/2,h);txt(L[0],cx-len/4,cy,h*.55,'#fff');txt(R[0],cx+len/4,cy,h*.55,'#fff');}
+let draw=()=>{}, onDown=null, onMove=null, onUp=null, mouse=null;
+cv.addEventListener('pointerdown',e=>onDown&&onDown(...pos(e)));
+cv.addEventListener('pointermove',e=>{ mouse=pos(e); onMove&&onMove(...mouse); });
+cv.addEventListener('pointerleave',()=>mouse=null);
+window.addEventListener('pointerup',()=>onUp&&onUp());
+
+// 兩極模型：N 在 (cx+a, cy)、S 在 (cx−a, cy)
+function Bf(x,y,cx,cy,a){const dx1=x-(cx+a),dy=y-cy,dx2=x-(cx-a),r1=Math.hypot(dx1,dy)**3+1,r2=Math.hypot(dx2,dy)**3+1;return [dx1/r1-dx2/r2,dy/r1-dy/r2];}
+function traceLine(cx,cy,a,phi,sgn){let x=cx+a+6*Math.cos(phi),y=cy+sgn*6*Math.sin(phi);const P=[[x,y]];
+ for(let i=0;i<3000;i++){const [bx,by]=Bf(x,y,cx,cy,a),m=Math.hypot(bx,by)||1;x+=bx/m*3;y+=by/m*3;P.push([x,y]);if(Math.hypot(x-(cx-a),y-cy)<7||x<-50||x>W+50||y<-50||y>H+50)break;}return P;}
+
+const MODES=[
+// ---------- 1 磁力線與指南針 ----------
+{name:'① 磁力線', init(){
+  $('panel').innerHTML=`<h2>磁力線與指南針</h2>
+  <div class="analogy">🧭 指南針的 N 極（紅色）永遠指向<b>磁力線的方向</b>。磁鐵外：N → S；磁鐵內：S → N，形成封閉曲線。</div>
+  <p>🖱️ 拖曳指南針到磁鐵周圍各處；拖曳磁鐵可移動位置。</p>
+  <button id="bf" class="sel">磁力線</button><button id="bi">鐵粉</button><button id="bs">翻轉磁鐵</button>
+  <div id="info" class="formula" style="font-size:17px"></div>
+  <div class="task">🎯 任務：<br>① 把指南針放在磁鐵<b>右端外側</b>，紅針指向哪裡？<br>② 放在磁鐵<b>正上方中間</b>，紅針又指向哪裡？<br>③ 哪裡的磁力線最密？那裡的指南針轉得最「確定」嗎？<div id="fb"></div></div>`;
+  const st={m:{x:400,y:290},c:{x:620,y:290},drag:null,mode:'f',flip:false,lines:null};
+  const rebuild=()=>{const a=95,{x,y}=st.m;st.lines=[];[30,45,60,80,100,125].forEach(d=>{[1,-1].forEach(s=>{const P=traceLine(x,y,a,d*Math.PI/180,s);st.lines.push(P);const last=P[P.length-1];if(Math.hypot(last[0]-(x-a),last[1]-y)>10)st.lines.push(P.map(([px,py])=>[2*x-px,py]).reverse());});});};
+  rebuild();
+  $('bf').onclick=()=>{st.mode='f';$('bf').className='sel';$('bi').className='';};$('bi').onclick=()=>{st.mode='i';$('bi').className='sel';$('bf').className='';};
+  $('bs').onclick=()=>st.flip=!st.flip;
+  onDown=(x,y)=>{ st.drag=Math.hypot(x-st.c.x,y-st.c.y)<34?st.c:(Math.abs(x-st.m.x)<110&&Math.abs(y-st.m.y)<24?st.m:null); };
+  onMove=(x,y)=>{ if(st.drag){ st.drag.x=Math.max(30,Math.min(W-30,x)); st.drag.y=Math.max(30,Math.min(H-30,y)); if(st.drag===st.m) rebuild(); } };
+  onUp=()=>st.drag=null;
+  draw=T=>{const {x:mx,y:my}=st.m,a=95,sg=st.flip?-1:1;
+   if(st.mode==='f'){ st.lines.forEach((P,k)=>{ctx.strokeStyle='#5c8fa3';ctx.lineWidth=2;ctx.beginPath();P.forEach(([px,py],i)=>{const X=st.flip?2*mx-px:px;i?ctx.lineTo(X,py):ctx.moveTo(X,py);});ctx.stroke();
+      const i=Math.floor(P.length*((T*.15+k*.13)%1)),j=Math.min(P.length-1,i+4);if(P[i]){const X1=st.flip?2*mx-P[i][0]:P[i][0],X2=st.flip?2*mx-P[j][0]:P[j][0];arrow(X1,P[i][1],X2,P[j][1],'#f0a500',2);}});
+     ctx.strokeStyle='#5c8fa3';ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(mx-80,my);ctx.lineTo(mx+80,my);ctx.stroke();ctx.setLineDash([]);}
+   else{ for(let y=10;y<H;y+=16)for(let x=10;x<W;x+=16){if(Math.abs(x-mx)<115&&Math.abs(y-my)<26)continue;const [bx,by]=Bf(x,y,mx,my,a),m=Math.hypot(bx,by);if(m*1e5<1.2&&((x*7+y*3)%5))continue;const ang=Math.atan2(by,bx);ctx.strokeStyle='#37474f';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-5*Math.cos(ang),y-5*Math.sin(ang));ctx.lineTo(x+5*Math.cos(ang),y+5*Math.sin(ang));ctx.stroke();}}
+   magnetBar(mx,my,220,44,st.flip);
+   const [bx,by]=Bf(st.c.x,st.c.y,mx,my,a),ang=Math.atan2(sg*by,sg*bx),mag=Math.hypot(bx,by);const {x:cx,y:cy}=st.c;
+   ctx.fillStyle='#fff';ctx.strokeStyle='#b08d57';ctx.lineWidth=5;ctx.beginPath();ctx.arc(cx,cy,30,0,7);ctx.fill();ctx.stroke();
+   ctx.save();ctx.translate(cx,cy);ctx.rotate(ang);ctx.fillStyle='#e53935';ctx.beginPath();ctx.moveTo(24,0);ctx.lineTo(0,-6);ctx.lineTo(0,6);ctx.fill();ctx.fillStyle='#90a4ae';ctx.beginPath();ctx.moveTo(-24,0);ctx.lineTo(0,-6);ctx.lineTo(0,6);ctx.fill();ctx.restore();
+   const rel=Math.min(100,mag*2.2e6);const dir=['→ 右','↘ 右下','↓ 下','↙ 左下','← 左','↖ 左上','↑ 上','↗ 右上'][((Math.round(ang/(Math.PI/4))%8)+8)%8];
+   $('info').innerHTML=`指南針紅針方向：<b>${dir}</b><br>磁場相對強度：<b>${rel.toFixed(0)}</b> ／ 100`;
+   const nR=st.flip?mx-a:mx+a;
+   $('fb').innerHTML=Math.abs(cy-my)<30&&Math.abs(cx-(st.flip?mx-150:mx+150))<45?'<p class="ok">✔ ① 在 N 極外側，紅針指離磁鐵：磁力線從 N 極出發。</p>':Math.abs(cx-mx)<30&&cy<my-50&&cy>my-160?'<p class="ok">✔ ② 在正上方，紅針與磁鐵平行、指向 S 極那一側：磁力線由 N 繞到 S。</p>':'';};
+}},
+// ---------- 2 磁通量 ----------
+{name:'② 磁通量', init(){
+  $('panel').innerHTML=`<h2>磁通量 φ ＝ B × A</h2>
+  <div class="analogy">🥅 在磁場中放一張網子，<b>穿過網子的磁力線總數</b>就是磁通量 φ；除以面積就是磁通密度 B。網子斜放時只算<b>垂直分量</b>。</div>
+  <label>磁通密度 B：<span id="bv"></span> T（Wb/m²）</label><input type="range" id="b" min="1" max="100" value="90">
+  <label>面積 A：<span id="av"></span> m²</label><input type="range" id="a" min="1" max="60" value="2">
+  <label>網子與磁力線夾角 θ：<span id="tv"></span>°</label><input type="range" id="t" min="0" max="90" value="90">
+  <div id="info" class="formula"></div>
+  <div class="task">🎯 範例 6-1：A ＝ 2 m²、垂直通過 180 Wb，B ＝ ？（試試 B ＝ 90）<br>立即練習：φ ＝ 300 Wb、B ＝ 5 T，面積 A ＝ ？請調出來！<div id="fb"></div></div>
+  <small>註：1 T ＝ 10⁴ 高斯（Gauss）</small>`;
+  draw=T=>{const B=+$('b').value,A=+$('a').value,th=+$('t').value;$('bv').textContent=B;$('av').textContent=A;$('tv').textContent=th;
+   const eff=Math.sin(th*Math.PI/180),phi=B*A*eff;
+   const n=Math.round(4+B/100*16),gap=440/n;for(let i=0;i<n;i++){const y=60+i*gap+gap/2;ctx.strokeStyle='#5c8fa3';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(30,y);ctx.lineTo(770,y);ctx.stroke();const x=(T*120+i*53)%700+50;arrow(x-10,y,x+10,y,'#f0a500',2);}
+   txt('B →',60,30,20,'#5c8fa3');
+   const L=60+A/60*360,cx=420,cy=290,ang=th*Math.PI/180;
+   const dx=Math.cos(ang)*L/2,dy=Math.sin(ang)*L/2;ctx.strokeStyle='#c8a24a';ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(cx-dx*.0-dx*Math.cos(Math.PI/2)*0, cy);ctx.stroke();
+   ctx.save();ctx.translate(cx,cy);ctx.rotate(-(Math.PI/2-ang));ctx.fillStyle='rgba(127,233,255,.35)';ctx.fillRect(-10,-L/2,20,L);ctx.strokeStyle='#c8a24a';ctx.lineWidth=4;ctx.strokeRect(-10,-L/2,20,L);ctx.restore();
+   const proj=L*eff;ctx.strokeStyle='#e53935';ctx.lineWidth=3;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(cx+60+(L/2)*Math.cos(ang)*0,cy-proj/2);ctx.lineTo(cx+60,cy+proj/2);ctx.stroke();ctx.setLineDash([]);
+   txt('有效（垂直）部分',cx+60,cy+proj/2+20,14,'#e53935');txt(`A ＝ ${A} m²`,cx,cy-L/2-24,18,'#8d6e00');
+   $('info').innerHTML=`φ ＝ B × A × sin θ<br>＝ ${B} × ${A} × ${eff.toFixed(2)} ＝ <b>${sci(phi)} Wb</b>`;
+   $('fb').innerHTML=B===90&&A===2&&th===90?'<p class="ok">✔ φ ＝ 90 × 2 ＝ 180 Wb，所以 B ＝ 180／2 ＝ 90 T</p>':B===5&&A===60&&th===90?'<p class="ok">✔ A ＝ φ／B ＝ 300／5 ＝ 60 m²</p>':'';};
+}},
+// ---------- 3 磁力與磁場強度 ----------
+{name:'③ 磁力與 H', init(){
+  $('panel').innerHTML=`<h2>庫侖磁力定律・磁場強度</h2>
+  <div class="analogy">🤼 兩個磁極在拔河：力和兩磁極強度的<b>乘積成正比</b>，和距離的<b>平方成反比</b>。同極相斥、異極相吸。</div>
+  <div class="formula">F ＝ K × m₁m₂ ／ r²<br><small>真空 K ＝ 1／(4πμ₀) ≈ 6.33×10⁴ N·m²/Wb²</small></div>
+  <label>m₁：<span id="v1"></span> ×10⁻⁴ Wb</label><input type="range" id="m1" min="1" max="200" value="9">
+  <label>m₂：<span id="v2"></span> ×10⁻⁴ Wb</label><input type="range" id="m2" min="1" max="200" value="20">
+  <label>距離 r：<span id="vr"></span> m</label><input type="range" id="r" min="0.5" max="5" step="0.5" value="3">
+  <button id="pol">m₂ 改成 S 極</button>
+  <div id="info" class="formula"></div>
+  <div class="task">🎯 範例 6-2：m₁ ＝ 9×10⁻⁴、m₂ ＝ 2×10⁻³ Wb、r ＝ 3 m，F ＝ ？（就是預設值）<br>磁場強度：H ＝ F ／ m，每「1 韋伯」受到多少牛頓。<div id="fb"></div></div>`;
+  let same=true;$('pol').onclick=()=>{same=!same;$('pol').textContent=same?'m₂ 改成 S 極':'m₂ 改成 N 極';};
+  draw=T=>{const m1=+$('m1').value,m2=+$('m2').value,r=+$('r').value;$('v1').textContent=m1;$('v2').textContent=m2;$('vr').textContent=r;
+   const F=KM*m1*1e-4*m2*1e-4/r/r,H1=F/(m1*1e-4);
+   const cx=400,d=r*120,x1=cx-d/2,x2=cx+d/2,y=250,R1=12+m1/10,R2=12+m2/10;
+   const ball=(x,R,col,l)=>{const g=ctx.createRadialGradient(x-R/3,y-R/3,2,x,y,R);g.addColorStop(0,'#fff');g.addColorStop(1,col);ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.fill();txt(l,x,y,16,'#fff');};
+   ball(x1,R1,'#e8453c','N');ball(x2,R2,same?'#e8453c':'#3d8bd9',same?'N':'S');
+   const L=Math.min(170,20+Math.log10(F*1e5+1)*45);
+   if(same){arrow(x1-R1-4,y,x1-R1-4-L,y,'#f0a500',5);arrow(x2+R2+4,y,x2+R2+4+L,y,'#f0a500',5);}else{arrow(x1+R1+4,y,x1+R1+4+Math.min(L,d/2-R1-10),y,'#f0a500',5);arrow(x2-R2-4,y,x2-R2-4-Math.min(L,d/2-R2-10),y,'#f0a500',5);}
+   txt(same?'同極相斥':'異極相吸',cx,170,24,same?'#c62828':'#1565c0');
+   ctx.strokeStyle='#607d8b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x1,y+60);ctx.lineTo(x2,y+60);ctx.stroke();txt(`r ＝ ${r} m`,cx,y+80,18,'#455a64');
+   txt(`m₁ 所在位置的磁場強度（由 m₂ 產生）：H ＝ F／m₁ ＝ ${sci(H1)} N/Wb`,400,450,17,'#2e7d32');
+   $('info').innerHTML=`F ＝ 6.33×10⁴ × ${sci(m1*1e-4)} × ${sci(m2*1e-4)} ／ ${r}²<br>＝ <b>${sci(F)} N</b>`;
+   $('fb').innerHTML=m1===9&&m2===20&&r===3?'<p class="ok">✔ F ＝ 1.266×10⁻² N</p>':'';};
+}},
+// ---------- 4 磁路計算器 ----------
+{name:'④ 磁路計算', init(){
+  $('panel').innerHTML=`<h2>磁路歐姆定律 φ ＝ 𝓕 ／ 𝓡</h2>
+  <div class="analogy">🚰 磁路像水管：線圈是<b>抽水馬達（磁動勢 𝓕）</b>，磁通 φ 是水流，磁阻 𝓡 是水管難不難走。</div>
+  <label>匝數 N：<span id="nv"></span> 匝</label><input type="range" id="n" min="10" max="500" step="10" value="100">
+  <label>電流 I：<span id="iv"></span> A</label><input type="range" id="i" min="0.5" max="10" step="0.5" value="5">
+  <label>磁路長度 ℓ：<span id="lv"></span> m</label><input type="range" id="l" min="1" max="40" value="20">
+  <label>截面積 A：<span id="av"></span> m²</label><input type="range" id="a" min="0.01" max="0.2" step="0.01" value="0.02">
+  <label>導磁係數 μ：<span id="uv"></span> ×10⁻⁵ H/m</label><input type="range" id="u" min="0.1" max="50" step="0.1" value="4">
+  <div id="info" class="formula" style="font-size:17px;text-align:left"></div>
+  <div class="task">🎯 範例 6-9 就是預設值，看看五個答案。<br>立即練習：匝數改 200、電流改 10 A，四個答案各變多少？<div id="fb"></div></div>`;
+  draw=T=>{const N=+$('n').value,I=+$('i').value,l=+$('l').value,A=+$('a').value,u=+$('u').value*1e-5;['n','i','l','a','u'].forEach(k=>$(k+'v').textContent=$(k).value);
+   const F=N*I,Hh=F/l,R=l/(u*A),phi=F/R,B=phi/A;
+   $('info').innerHTML=`① 𝓕 ＝ N I ＝ ${N} × ${I} ＝ <b>${sci(F)} At</b><br>② H ＝ 𝓕／ℓ ＝ <b>${sci(Hh)} At/m</b><br>③ 𝓡 ＝ ℓ／(μA) ＝ <b>${sci(R)} At/Wb</b><br>④ φ ＝ 𝓕／𝓡 ＝ <b>${sci(phi)} Wb</b><br>⑤ B ＝ φ／A ＝ <b>${sci(B)} T</b>　<small>（也等於 μH）</small>`;
+   const cx=300,cy=280,Rr=150,tw=10+A*180;ctx.strokeStyle='#9aa4ad';ctx.lineWidth=tw;ctx.beginPath();ctx.arc(cx,cy,Rr,0,7);ctx.stroke();
+   const turns=Math.min(40,Math.round(N/10));ctx.strokeStyle='#d9822b';ctx.lineWidth=3;for(let k=0;k<turns;k++){const a=Math.PI*.65+k/turns*Math.PI*.7;ctx.beginPath();ctx.moveTo(cx+(Rr-tw/2-4)*Math.cos(a),cy+(Rr-tw/2-4)*Math.sin(a));ctx.lineTo(cx+(Rr+tw/2+4)*Math.cos(a+.02),cy+(Rr+tw/2+4)*Math.sin(a+.02));ctx.stroke();}
+   const sp=Math.min(3,Math.log10(B*1e4+1)*.7);for(let k=0;k<18;k++){const a=(T*sp+k/18*Math.PI*2);ctx.fillStyle='#00acc1';ctx.beginPath();ctx.arc(cx+Rr*Math.cos(a),cy+Rr*Math.sin(a),5,0,7);ctx.fill();}
+   txt(`N ＝ ${N}`,cx-Rr-70,cy,18,'#d9822b');txt('φ',cx,cy-Rr-tw/2-18,22,'#00838f');txt(`ℓ ＝ ${l} m`,cx,cy,18,'#455a64');
+   txt('對照電路',640,140,20,'#455a64');ctx.strokeStyle='#455a64';ctx.lineWidth=3;ctx.strokeRect(580,180,120,160);txt('E ⟷ 𝓕',640,215,18,'#c62828');txt('I ⟷ φ',640,260,18,'#00838f');txt('R ⟷ 𝓡',640,305,18,'#1565c0');txt('I ＝ E ／ R',640,380,20,'#263238');
+   $('fb').innerHTML=N===100&&I===5&&l===20&&A===.02&&Math.abs(u-4e-5)<1e-9?'<p class="ok">✔ 範例 6-9：500 At、25 At/m、2.5×10⁷ At/Wb、2×10⁻⁵ Wb、10⁻³ T</p>':N===200&&I===10&&l===20&&A===.02&&Math.abs(u-4e-5)<1e-9?'<p class="ok">✔ 立即練習：2000 At、100 At/m、8×10⁻⁵ Wb、4×10⁻³ T</p>':'';};
+}},
+// ---------- 5 磁化與磁滯 ----------
+{name:'⑤ 磁化與磁滯', init(){
+  $('panel').innerHTML=`<h2>磁化、剩磁與磁滯<span class="ext">延伸補充</span></h2>
+  <div class="analogy">🏫 鐵裡面有很多「磁域」（方向相同的小磁鐵區塊）。平常方向亂七八糟像下課的教室；外加磁場 H 就像老師喊「向前看！」，磁域轉成同方向，鐵就被<b>磁化</b>了。</div>
+  <label>外加磁場 H（線圈電流）：<span id="hv"></span></label><input type="range" id="h" min="-100" max="100" value="0">
+  <button id="soft" class="sel">軟磁材料</button><button id="hard">硬磁材料</button><button id="reset">消磁重來</button>
+  <div id="info" class="formula" style="font-size:17px"></div>
+  <div class="task">🎯 任務：<br>① 把 H 拉到最右（飽和），再拉回 0：B 有沒有回到 0？那就是<b>剩磁</b>。<br>② 再往左拉，B 在 H 多少時才變 0？那是<b>矯頑磁力</b>。<br>③ 換成硬磁材料再做一次，比較兩者曲線胖瘦。<div id="fb"></div></div>`;
+  const mats={soft:{Hc:12,w:18,name:'軟磁'},hard:{Hc:55,w:22,name:'硬磁'}};let mat='soft',B=0,lastH=0,trail=[],seen={sat:false,rem:false,co:false};
+  let r=5;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;const doms=Array.from({length:24},()=>rnd()*Math.PI*2);
+  const setM=m=>{mat=m;$('soft').className=m==='soft'?'sel':'';$('hard').className=m==='hard'?'sel':'';reset();};
+  const reset=()=>{B=0;lastH=0;$('h').value=0;trail=[];seen={sat:false,rem:false,co:false};};
+  $('soft').onclick=()=>setM('soft');$('hard').onclick=()=>setM('hard');$('reset').onclick=reset;
+  draw=T=>{const Hh=+$('h').value,{Hc,w}=mats[mat];$('hv').textContent=Hh;const up=h=>Math.tanh((h-Hc)/w),dn=h=>Math.tanh((h+Hc)/w);
+   if(Hh>lastH)B=Math.min(dn(Hh),Math.max(B,up(Hh)));else if(Hh<lastH)B=Math.max(up(Hh),Math.min(B,dn(Hh)));lastH=Hh;
+   if(!trail.length||trail[trail.length-1][0]!==Hh)trail.push([Hh,B]);if(trail.length>1500)trail.shift();
+   // 磁域
+   ctx.strokeStyle='#90a4ae';ctx.lineWidth=2;ctx.strokeRect(30,110,330,220);txt('鐵塊裡的磁域',195,90,18,'#455a64');
+   doms.forEach((a0,k)=>{const x=30+(k%6)*55+27,y=110+Math.floor(k/6)*55+27;const tgt=B>=0?0:Math.PI;let d=tgt-a0;d=Math.atan2(Math.sin(d),Math.cos(d));const f=Math.min(1,Math.abs(B)*1.02),k2=Math.max(0,Math.min(1,f*1.3-(k%5)*.06));const a=a0+d*k2;
+    ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle='#3d8bd9';ctx.fillRect(-18,-6,18,12);ctx.fillStyle='#e8453c';ctx.fillRect(0,-6,18,12);ctx.restore();});
+   const bw=Math.abs(B);txt(bw>.97?'磁飽和！全部轉好了':bw>.3?'磁化中…':'方向雜亂（未磁化）',195,355,18,bw>.97?'#c62828':'#455a64');
+   for(let k=0;k<3;k++){const y=150+k*70,len=Hh*1.4;if(Math.abs(len)>4)arrow(195-len/2,y,195+len/2,y,'rgba(0,172,193,.55)',4);}
+   // BH 圖
+   const ox=580,oy=250,sx=1.8,sy=150;ctx.strokeStyle='#455a64';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(ox-200,oy);ctx.lineTo(ox+200,oy);ctx.moveTo(ox,oy-180);ctx.lineTo(ox,oy+180);ctx.stroke();txt('H',ox+205,oy-14,16);txt('B',ox+14,oy-180,16);
+   ctx.strokeStyle='#1aa260';ctx.lineWidth=3;ctx.beginPath();trail.forEach(([h,b],i)=>{const X=ox+h*sx,Y=oy-b*sy;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);});ctx.stroke();
+   ctx.fillStyle='#f0a500';ctx.beginPath();ctx.arc(ox+Hh*sx,oy-B*sy,8,0,7);ctx.fill();
+   if(B>.97)seen.sat=true;if(seen.sat&&Hh===0&&Math.abs(B)>.05)seen.rem=true;if(seen.rem&&B<=0.02&&Hh<0){if(!seen.co)seen.coH=Hh;seen.co=true;}
+   $('info').innerHTML=`${mats[mat].name}材料　H ＝ ${Hh}　B ＝ ${(B*1.5).toFixed(2)} T`+(Hh===0&&Math.abs(B)>.05?`<br><b style="color:#c62828">剩磁：${(B*1.5).toFixed(2)} T</b>`:'');
+   $('fb').innerHTML=(seen.sat?'<p class="ok">✔ 已磁飽和</p>':'')+(seen.rem?'<p class="ok">✔ 看到剩磁：電流關掉，磁性還在！</p>':'')+(seen.co?`<p class="ok">✔ 矯頑磁力約 ${Math.abs(seen.coH)}：要加這麼大的反向磁場才能讓 B ＝ 0</p>`:'');};
+}},
+// ---------- 6 計算闖關 ----------
+{name:'⑥ 計算闖關', init(){
+  const Rn=(a,b,s=1)=>Math.round((a+Math.random()*(b-a))/s)*s;
+  const FIX=[
+    {q:'【立即練習 6-1】真空中，磁路垂直通過磁力線 300 韋伯，磁通密度為 5 特斯拉，磁路截面積為多少 m²？',a:60,u:'m²',s:'A ＝ φ ／ B ＝ 300 ／ 5 ＝ 60 m²'},
+    {q:'【立即練習 6-2】真空中兩磁極，m₁ ＝ 2×10⁻² Wb，相距 1 m 時作用力 6.33 N，另一磁極強度為多少 Wb？',a:5e-3,u:'Wb',s:'m₂ ＝ F r² ／ (K m₁) ＝ 6.33 × 1² ／ (6.33×10⁴ × 2×10⁻²) ＝ 5×10⁻³ Wb'},
+    {q:'【立即練習 6-3】磁極放在 500 N/Wb 的磁場中，受力 50 N，磁極強度為多少 Wb？',a:0.1,u:'Wb',s:'m ＝ F ／ H ＝ 50 ／ 500 ＝ 0.1 Wb'},
+    {q:'【立即練習 6-4】線圈 100 匝、直流電阻 2 Ω，加上 2 V 電壓，磁動勢為多少 At？',a:100,u:'At',s:'I ＝ 2 ／ 2 ＝ 1 A，𝓕 ＝ N I ＝ 100 × 1 ＝ 100 At'},
+    {q:'【立即練習 6-5】通電螺線管磁路長度 5 m，磁場強度 20 A/m，磁動勢為多少 At？',a:100,u:'At',s:'𝓕 ＝ H ℓ ＝ 20 × 5 ＝ 100 At'},
+    {q:'【立即練習 6-6】材料導磁係數 2×10⁻⁵ H/m，外加 H ＝ 500 At/m，材料中的磁通密度為多少 T？',a:0.01,u:'T',s:'B ＝ μ H ＝ 2×10⁻⁵ × 500 ＝ 0.01 T'},
+    {q:'【立即練習 6-7】同範例 6-7 的磁化曲線（C 點 B ＝ 15、H ＝ 100），C 點的導磁係數為多少 H/m？',a:0.15,u:'H/m',s:'μ_C ＝ B ／ H ＝ 15 ／ 100 ＝ 0.15 H/m'},
+    {q:'【立即練習 6-7】同上（A 點 3 Wb/m²、50 At/m；B 點 12 Wb/m²、80 At/m），A-B 段的平均導磁係數為多少 H/m？',a:0.3,u:'H/m',s:'μ_AB ＝ ΔB ／ ΔH ＝ (12 − 3) ／ (80 − 50) ＝ 0.3 H/m'},
+    {q:'【立即練習 6-8】磁性材料 μ ＝ 4π×10⁻⁷ H/m、截面積 0.2 m²、磁阻 10⁸ At/Wb，磁路長度為多少公尺？',a:8*Math.PI,u:'m',s:'ℓ ＝ 𝓡 μ A ＝ 10⁸ × 4π×10⁻⁷ × 0.2 ＝ 8π ≈ 25.1 m'},
+    {q:'【立即練習 6-9(1)】同範例 6-9（ℓ ＝ 20 m、A ＝ 0.02 m²、μ ＝ 4×10⁻⁵），匝數改 200 匝、電流 10 A，磁動勢為多少 At？',a:2000,u:'At',s:'𝓕 ＝ 200 × 10 ＝ 2000 At'},
+    {q:'【立即練習 6-9(2)】承上題，磁化力為多少 At/m？',a:100,u:'At/m',s:'H ＝ 𝓕 ／ ℓ ＝ 2000 ／ 20 ＝ 100 At/m'},
+    {q:'【立即練習 6-9(3)】承上題，磁路中的磁通量為多少 Wb？',a:8e-5,u:'Wb',s:'𝓡 ＝ 2.5×10⁷ At/Wb（不變），φ ＝ 2000 ／ 2.5×10⁷ ＝ 8×10⁻⁵ Wb'},
+    {q:'【立即練習 6-9(4)】承上題，磁通密度為多少 T？',a:4e-3,u:'T',s:'B ＝ φ ／ A ＝ 8×10⁻⁵ ／ 0.02 ＝ 4×10⁻³ T'},
+    {q:'【隨堂練習 1】磁鐵外面，磁力線由＿極到＿極；磁鐵裡面由＿極到＿極？',opts:['外 N→S，內 S→N','外 S→N，內 N→S','內外都是 N→S','內外都是 S→N'],a:0,s:'磁鐵外由 N 極到 S 極，磁鐵內由 S 極回到 N 極，形成封閉曲線。'},
+    {q:'【隨堂練習 2】真空中磁路截面積 4 m²，垂直通過磁力線 200 Wb，磁通密度為多少 T？',a:50,u:'T',s:'B ＝ φ ／ A ＝ 200 ／ 4 ＝ 50 T'},
+    {q:'【隨堂練習 3】測試磁極強度 2 Wb，在磁場中受力 50 N，所在點的磁場強度為多少 N/Wb？',a:25,u:'N/Wb',s:'H ＝ F ／ m ＝ 50 ／ 2 ＝ 25 N/Wb'},
+    {q:'【隨堂練習 4】外加 H ＝ 2×10⁵ At/m 時，材料中 B ＝ 50 Wb/m²，導磁係數為多少 H/m？',a:2.5e-4,u:'H/m',s:'μ ＝ B ／ H ＝ 50 ／ 2×10⁵ ＝ 2.5×10⁻⁴ H/m'},
+    {q:'【延伸】變壓器、馬達的鐵心，應選哪一種材料？',opts:['軟磁材料','硬磁材料'],a:0,s:'軟磁材料剩磁小、磁滯曲線窄，反覆磁化時磁滯損失小。'}];
+  const GEN=[
+    ()=>{const A=Rn(1,10),B=Rn(1,20);return{q:`磁通密度 ${B} T，垂直穿過 ${A} m² 的面積，磁通量為多少 Wb？`,a:A*B,u:'Wb',s:`φ ＝ B A ＝ ${B} × ${A} ＝ ${A*B} Wb`};},
+    ()=>{const N=Rn(50,500,50),I=Rn(1,10);return{q:`${N} 匝線圈通過 ${I} A 電流，磁動勢為多少 At？`,a:N*I,u:'At',s:`𝓕 ＝ N I ＝ ${N} × ${I} ＝ ${N*I} At`};},
+    ()=>{const F=Rn(100,2000,100),l=Rn(2,40,2);return{q:`磁動勢 ${F} At，磁路長度 ${l} m，磁化力為多少 At/m？`,a:F/l,u:'At/m',s:`H ＝ 𝓕 ／ ℓ ＝ ${F} ／ ${l} ＝ ${sci(F/l)} At/m`};},
+    ()=>{const u=Rn(1,9),H=Rn(100,1000,100);return{q:`導磁係數 ${u}×10⁻⁵ H/m，外加 H ＝ ${H} At/m，磁通密度為多少 T？`,a:u*1e-5*H,u:'T',s:`B ＝ μH ＝ ${u}×10⁻⁵ × ${H} ＝ ${sci(u*1e-5*H)} T`};},
+    ()=>{const l=Rn(1,20),u=Rn(1,9),A=Rn(1,10)/100;const R=l/(u*1e-5*A);return{q:`磁路長 ${l} m、μ ＝ ${u}×10⁻⁵ H/m、截面積 ${A} m²，磁阻為多少 At/Wb？`,a:R,u:'At/Wb',s:`𝓡 ＝ ℓ ／ (μA) ＝ ${l} ／ (${u}×10⁻⁵ × ${A}) ＝ ${sci(R)} At/Wb`};},
+    ()=>{const F=Rn(100,2000,100),R=Rn(1,9);const p=F/(R*1e6);return{q:`磁動勢 ${F} At、磁阻 ${R}×10⁶ At/Wb，磁通量為多少 Wb？`,a:p,u:'Wb',s:`φ ＝ 𝓕 ／ 𝓡 ＝ ${F} ／ ${R}×10⁶ ＝ ${sci(p)} Wb`};},
+    ()=>{const m1=Rn(1,9),m2=Rn(1,9),r=Rn(1,5);const F=KM*m1*1e-3*m2*1e-3/r/r;return{q:`真空中 m₁ ＝ ${m1}×10⁻³ Wb、m₂ ＝ ${m2}×10⁻³ Wb，相距 ${r} m，作用力為多少 N？`,a:F,u:'N',s:`F ＝ 6.33×10⁴ × ${m1}×10⁻³ × ${m2}×10⁻³ ／ ${r}² ＝ ${sci(F)} N`};}];
+  let n=0,score=0,cur;
+  const next=()=>{ cur=n<FIX.length?{...FIX[n]}:GEN[Math.floor(Math.random()*GEN.length)](); n++; render(); };
+  const render=()=>{ const inp=cur.opts?cur.opts.map((o,i)=>`<button class="opt" onclick="pick(${i})">${o}</button>`).join(''):`<input type="text" id="ans" placeholder="例如 5e-3 或 5×10^-3" style="width:70%"> ${cur.u} <div><button class="pri" id="go">送出</button></div>`;
+    $('panel').innerHTML=`<h2>計算闖關</h2><div class="score">第 ${n} 題　得分 ${score}</div><div class="q">${cur.q}</div>${inp}
+    <div><button id="show">看詳解</button><button id="nx">下一題 →</button></div><div id="res"></div>
+    <small>前 ${FIX.length} 題是課本立即練習與隨堂練習，之後為隨機題目。科學記號可輸入 5e-3、5×10^-3；誤差 3% 內算正確。</small>`;
+    if(!cur.opts){ $('go').onclick=check; $('ans').onkeydown=e=>e.key==='Enter'&&check(); }
+    $('show').onclick=()=>$('res').innerHTML=`<div class="sol">📘 ${cur.s}</div>`; $('nx').onclick=next; };
+  const mark=ok=>{ if(ok&&!cur.done){score++;cur.done=1;} $('res').innerHTML=(ok?'<p class="ok">✔ 答對了！</p>':'<p class="no">✘ 再試試看，或按「看詳解」。</p>')+(ok?`<div class="sol">📘 ${cur.s}</div>`:''); document.querySelector('.score').textContent=`第 ${n} 題　得分 ${score}`; };
+  window.pick=i=>mark(i===cur.a);
+  const parse=s=>parseFloat(s.replace(/\s/g,'').replace(/π/g,'*3.14159').replace(/[×xX*]10\^?/,'e').replace(/⁻/g,'-').replace(/[－−]/g,'-'));
+  const check=()=>{ let v=parse($('ans').value); if(/π/.test($('ans').value)){try{v=Function('return '+$('ans').value.replace(/π/g,'*Math.PI').replace(/^\*/,''))()}catch(e){}} if(isNaN(v)) return $('res').innerHTML='<p class="no">請輸入數字</p>'; mark(Math.abs(v-cur.a)<=Math.abs(cur.a)*.03); };
+  next();
+  draw=T=>{ txt('🧮 計算闖關',400,110,44,'#1aa260'); txt('課本立即練習 ＋ 隨堂練習，之後隨機出題',400,175,22,'#455a64');
+    ['φ ＝ B A','F ＝ K m₁m₂ ／ r²','𝓕 ＝ N I、H ＝ 𝓕 ／ ℓ','μ ＝ B ／ H、𝓡 ＝ ℓ ／ μA','φ ＝ 𝓕 ／ 𝓡'].forEach((f,i)=>txt(f,400,250+i*50+Math.sin(T*2+i)*3,26,['#c62828','#6a1b9a','#ef6c00','#1565c0','#00838f'][i]));
+    txt(`得分：${score}`,400,530,22,'#1aa260'); };
+}}
+];
+const tabs=$('tabs'); MODES.forEach((m,i)=>{ const b=document.createElement('button'); b.textContent=m.name; b.onclick=()=>sel(i); tabs.appendChild(b); });
+function sel(i){ onDown=onMove=onUp=null; [...tabs.children].forEach((b,j)=>b.classList.toggle('on',j===i)); MODES[i].init(); }
+function loop(t){ ctx.fillStyle='#fdfaf3'; ctx.fillRect(0,0,W,H); try{draw(t/1000);}catch(e){console.error(e)} requestAnimationFrame(loop); }
+sel(0); requestAnimationFrame(loop);
+</script></body></html>

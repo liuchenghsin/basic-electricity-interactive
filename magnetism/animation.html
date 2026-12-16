@@ -1,0 +1,466 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>6-1 磁的特性｜3D 教學動畫</title>
+<style>
+body{margin:0;background:#0b1a1f;color:#fff;font-family:"PingFang TC","Noto Sans TC",sans-serif;display:flex;flex-direction:column;align-items:center}
+canvas{width:min(96vw,1280px);aspect-ratio:16/9;margin-top:12px;border-radius:10px}
+#bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px;max-width:1280px}
+#bar button{background:#14414c;color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:15px}
+#bar button.on{background:#d9483b}
+</style></head><body>
+<canvas id="cv" width="1920" height="1080"></canvas>
+<div id="bar"></div>
+<script src="narration.js"></script>
+<script src="timing.js"></script>
+<script type="module">
+import * as THREE from '../lib/three.module.js';
+const cv=document.getElementById('cv'),c=cv.getContext('2d');
+const F='"PingFang TC","Noto Sans TC",sans-serif';
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)), seg=(t,a,b)=>cl((t-a)/(b-a));
+const eo=x=>1-Math.pow(1-cl(x),3), eio=x=>{x=cl(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const back=x=>{if(x<=0)return 0;if(x>=1)return 1;const s=1.7;x-=1;return x*x*((s+1)*x+s)+1};
+const lerp=(a,b,k)=>a+(b-a)*k, V=(x,y,z)=>new THREE.Vector3(x,y,z), PI=Math.PI;
+
+// ================= 3D 基礎 =================
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+R.setSize(1920,1080,false);R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.setClearColor(0,0);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,16/9,.1,100);
+scene.add(new THREE.HemisphereLight(0xcfefff,0x203038,1.1));
+const key=new THREE.DirectionalLight(0xffffff,2.6);key.position.set(-4,8,7);key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-9,right:9,top:9,bottom:-9});scene.add(key);
+const rim=new THREE.DirectionalLight(0x66e0ff,2.0);rim.position.set(5,2,-6);scene.add(rim);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.ShadowMaterial({opacity:.33}));
+ground.rotation.x=-PI/2;ground.receiveShadow=true;scene.add(ground);
+
+const M=(col,o={})=>new THREE.MeshStandardMaterial({color:col,metalness:.3,roughness:.4,...o});
+const glow=(col,o={})=>new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.6,roughness:.4,...o});
+const BLUE=0x3d8bd9,RED=0xe8453c,GOLD=0xffd23f,CYAN=0x7fe9ff;
+const shadow=o=>{o.traverse(m=>{if(m.isMesh)m.castShadow=true});return o};
+function tex(draw,w=256,h=256){const k=document.createElement('canvas');k.width=w;k.height=h;draw(k.getContext('2d'),w,h);const t=new THREE.CanvasTexture(k);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;}
+function letterPlane(ch,size=.55){const t=tex((g,w,h)=>{g.fillStyle='#fff';g.font=`900 180px ${F}`;g.textAlign='center';g.textBaseline='middle';g.fillText(ch,w/2,h/2+10);});
+ return new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));}
+function label(text,{color='#fff',size=72,h=.42,bg=null}={}){
+ const k=document.createElement('canvas'),g=k.getContext('2d');g.font=`900 ${size}px ${F}`;
+ const w=Math.ceil(g.measureText(text).width+size*.7);k.width=w;k.height=Math.ceil(size*1.5);
+ g.font=`900 ${size}px ${F}`;if(bg){g.fillStyle=bg;g.beginPath();g.roundRect(0,0,w,k.height,size*.35);g.fill();}
+ g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=size*.15;g.shadowOffsetY=size*.06;
+ g.fillStyle=color;g.textAlign='center';g.textBaseline='middle';g.fillText(text,w/2,k.height/2+size*.05);
+ const t=new THREE.CanvasTexture(k);t.colorSpace=THREE.SRGBColorSpace;
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));s.scale.set(h*w/k.height,h,1);s.renderOrder=20;s.userData.h=h;return s;}
+const show=(o,a)=>{o.visible=a>0.001;o.traverse(m=>{if(m.material&&!Array.isArray(m.material)){const mt=m.material;if(mt.userData.op===undefined)mt.userData.op=mt.opacity;mt.transparent=true;mt.opacity=mt.userData.op*a;}});};
+function magnet(len=1.6,h=.5,d=.5){const g=new THREE.Group();
+ [[BLUE,'S',-1],[RED,'N',1]].forEach(([col,ch,s])=>{const b=new THREE.Mesh(new THREE.BoxGeometry(len/2,h,d),M(col,{metalness:.35,roughness:.3}));b.position.x=s*len/4;b.castShadow=true;g.add(b);
+  const p=letterPlane(ch,h*.85);p.position.set(s*len/4,0,d/2+.002);g.add(p);const q=letterPlane(ch,h*.85);q.position.set(s*len/4,0,-d/2-.002);q.rotation.y=PI;g.add(q);});
+ return g;}
+function arrow(col,r=.05){const g=new THREE.Group(),m=glow(col,{emissiveIntensity:.35});
+ const sh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,1,12),m),hd=new THREE.Mesh(new THREE.ConeGeometry(r*2.6,r*6,18),m);g.add(sh,hd);
+ g.setLen=L=>{L=Math.max(L,.002);const hl=Math.min(r*6,L*.5);sh.scale.y=Math.max(L-hl,.001);sh.position.y=(L-hl)/2;hd.scale.setScalar(hl/(r*6));hd.position.y=L-hl/2;};
+ g.setLen(1);shadow(g);return g;}
+// 磁力線：以 N 極（+x）、S 極（−x）兩個磁極追蹤磁場方向，從 N 極端面出發、回到 S 極端面
+function trace2D(a,phi){const B=(x,y)=>{const dx1=x-a,dx2=x+a,r1=Math.hypot(dx1,y)**3+1e-9,r2=Math.hypot(dx2,y)**3+1e-9;let bx=dx1/r1-dx2/r2,by=y/r1-y/r2;const m=Math.hypot(bx,by)+1e-12;return [bx/m,by/m];};
+ let x=a+.05*Math.cos(phi),y=.05*Math.sin(phi);const P=[[a,0],[x,y]],h=.02;
+ for(let i=0;i<6000;i++){const [k1x,k1y]=B(x,y),[k2x,k2y]=B(x+k1x*h/2,y+k1y*h/2);x+=k2x*h;y+=k2y*h;P.push([x,y]);if(Math.hypot(x+a,y)<.05){P.push([-a,0]);break;}if(Math.hypot(x,y)>9)break;}
+ const out=[];const step=Math.max(1,Math.floor(P.length/140));for(let i=0;i<P.length;i+=step)out.push(P[i]);if(out[out.length-1]!==P[P.length-1])out.push(P[P.length-1]);return out;}
+function dipole({Ls=[1.4,1.95,2.6],planes=6,half=.8,rad=.022,color=0xffffff,nSpark=1,flat=false,phis=null}={}){
+ const g=new THREE.Group(),lines=[],sp=[],mat=new THREE.MeshStandardMaterial({color,emissive:CYAN,emissiveIntensity:.5,roughness:.4,transparent:true,opacity:.85});
+ const smat=new THREE.MeshBasicMaterial({color:GOLD,transparent:true});const a=half*.88,n=Ls.length;
+ const PH=phis||Ls.map((_,i)=>(n>1?60+(110-60)*i/(n-1):80)*PI/180);
+ PH.forEach((phi,li)=>{const p2=trace2D(a,phi);for(let k=0;k<planes;k++){const ang=flat?(k%2)*PI:k*2*PI/planes+li*.35;
+  const pts=p2.map(([x,y])=>V(x,y*Math.cos(ang),y*Math.sin(ang)));
+  const cu=new THREE.CatmullRomCurve3(pts),m=new THREE.Mesh(new THREE.TubeGeometry(cu,160,rad,8,false),mat);m.castShadow=true;g.add(m);lines.push(m);
+  for(let q=0;q<nSpark;q++){const s=new THREE.Mesh(new THREE.SphereGeometry(rad*3,14,10),smat);g.add(s);sp.push({s,cu,off:(k*.173+li*.31+q/nSpark)%1});}}});
+ g.userData={lines,sp,mat,smat};return g;}
+function grow(lines,p,stagger=0){lines.forEach((m,i)=>{const n=m.geometry.index.count;m.geometry.setDrawRange(0,Math.floor(n*cl(p*(1+stagger)-stagger*((i*7)%lines.length)/lines.length)/3)*3);});}
+function runSparks(sp,t,speed,vis=1,dir=1){sp.forEach(o=>{o.s.visible=vis>0;let u=(o.off+t*speed)%1;if(dir<0)u=1-u;o.s.position.copy(o.cu.getPointAt(u));o.s.scale.setScalar(Math.max(vis,.001));});}
+function pathCurve(pts){const p=new THREE.CurvePath();for(let i=0;i<pts.length-1;i++)p.add(new THREE.LineCurve3(pts[i],pts[i+1]));return p;}
+function sparksOn(curve,n,col=CYAN,r=.06){const g=new THREE.Group(),m=new THREE.MeshBasicMaterial({color:col,transparent:true});const sp=[];
+ for(let i=0;i<n;i++){const s=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),m);g.add(s);sp.push({s,cu:curve,off:i/n});}g.userData.sp=sp;return g;}
+function coinTex(f,n){return tex((g,w,h)=>{const gr=g.createRadialGradient(w/2,h*.4,40,w/2,h/2,w/2);gr.addColorStop(0,'#1c4b57');gr.addColorStop(1,'#0b2730');g.fillStyle=gr;g.fillRect(0,0,w,h);
+ g.textAlign='center';g.textBaseline='middle';let fs=86;g.font=`bold ${fs}px ${F}`;while(g.measureText(f).width>w*.8){fs-=4;g.font=`bold ${fs}px ${F}`;}
+ g.fillStyle='#fff';g.fillText(f,w/2,h*.43);g.fillStyle='#ffd23f';g.font=`bold 60px ${F}`;g.fillText(n,w/2,h*.65);},512,512);}
+const goldM=M(0xffc83a,{metalness:.85,roughness:.25});
+function coin(f,n,r=.62){const gr=new THREE.Group(),top=new THREE.MeshStandardMaterial({map:coinTex(f,n),metalness:.1,roughness:.5});
+ const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.14,64),[goldM,top,goldM]);m.rotation.x=PI/2;m.rotation.y=PI/2;m.castShadow=true;
+ gr.add(m,new THREE.Mesh(new THREE.TorusGeometry(r,.05,16,64),goldM));return gr;}
+function toroid(Rr=1.4,a=.3,turns=16){const g=new THREE.Group();
+ const core=new THREE.Mesh(new THREE.TorusGeometry(Rr,a,32,96),M(0x9aa4ad,{metalness:.75,roughness:.3,transparent:true,opacity:.55}));g.add(core);
+ const pts=[];for(let i=0;i<=900;i++){const u=i/900*2*PI,v=u*turns,rr=a+.06;pts.push(V((Rr+rr*Math.cos(v))*Math.cos(u),(Rr+rr*Math.cos(v))*Math.sin(u),rr*Math.sin(v)));}
+ const hc=new THREE.CatmullRomCurve3(pts,true),wire=new THREE.Mesh(new THREE.TubeGeometry(hc,1200,.035,8,true),M(0xd9822b,{metalness:.8,roughness:.3}));g.add(wire);
+ const ring=new THREE.CatmullRomCurve3(Array.from({length:64},(_,i)=>V(Rr*Math.cos(i/64*2*PI),Rr*Math.sin(i/64*2*PI),0)),true);
+ const fl=sparksOn(ring,22,CYAN,.07);g.add(fl);const cur=sparksOn(hc,40,GOLD,.05);g.add(cur);shadow(g);
+ g.userData={fl:fl.userData.sp,cur:cur.userData.sp,ring};return g;}
+
+// ================= 場景 =================
+const SC=[];const add=(o)=>{const g=new THREE.Group();scene.add(g);o.g=g;o.build(g);SC.push(o);};
+const dummy=new THREE.Object3D();
+
+// S0 開場：鐵粉＋指南針
+add({cam:t=>[V(Math.sin(t*.08)*.6-2.3*0,7.2-t*.05,6.8),V(0,-.3,0)],ground:-5,
+ build(g){g.position.set(-2.3,0,0);
+  const paper=new THREE.Mesh(new THREE.BoxGeometry(6,.04,4.2),M(0xf4efe4,{roughness:.9,metalness:0}));paper.receiveShadow=true;paper.position.y=-.02;g.add(paper);
+  const mg=magnet(1.8,.35,.5);mg.position.y=-.3;g.add(mg);this.mg=mg;
+  const N=1100,im=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.025,.025),M(0x2b2b2b,{metalness:.6,roughness:.5}),N);im.castShadow=true;g.add(im);
+  const B=(x,z)=>{const f=(px,s)=>{const dx=x-px,dz=z,r=Math.hypot(dx,dz)**3+1e-3;return [s*dx/r,s*dz/r]};const a=f(.9,1),b=f(-.9,-1);return [a[0]+b[0],a[1]+b[1]];};
+  let rnd=7;const rand=()=>(rnd=(rnd*16807)%2147483647)/2147483647;this.fil=[];
+  while(this.fil.length<N){const x=(rand()*2-1)*2.9,z=(rand()*2-1)*2.0;if(Math.abs(x)<1.05&&Math.abs(z)<.3)continue;const [bx,bz]=B(x,z),m=Math.hypot(bx,bz);if(rand()>Math.min(1,m*2.2+.08))continue;
+   this.fil.push({x,z,a:Math.atan2(bz,bx),r:rand()*PI*2,ph:rand()*9});}
+  this.im=im;
+  const cp=new THREE.Group();const body=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,.12,48),M(0xc9a15b,{metalness:.7,roughness:.3}));
+  const face=new THREE.Mesh(new THREE.CylinderGeometry(.48,.48,.13,48),M(0xffffff,{roughness:.6,metalness:0}));
+  const nd=new THREE.Group(),n1=new THREE.Mesh(new THREE.ConeGeometry(.08,.42,4),M(RED)),n2=new THREE.Mesh(new THREE.ConeGeometry(.08,.42,4),M(0xdddddd));
+  n1.rotation.z=-PI/2;n1.position.x=.21;n2.rotation.z=PI/2;n2.position.x=-.21;nd.add(n1,n2);nd.position.y=.1;cp.add(body,face,nd);shadow(cp);cp.position.set(.9,.7,-1.7);g.add(cp);this.cp=cp;this.nd=nd;},
+ update(t,S){const al=eio(seg(t,S[0]+.5,S[1]+1.5));this.mg.visible=t>S[1]+2;
+  this.fil.forEach((f,i)=>{const tap=Math.max(0,Math.sin(t*9+f.ph))*(1-al)*.03;dummy.position.set(f.x,.03+tap,f.z);dummy.rotation.set(0,-lerp(f.r,f.a,al),0);dummy.scale.setScalar(cl(seg(t,0,.8)*1.2));dummy.updateMatrix();this.im.setMatrixAt(i,dummy.matrix);});
+  this.im.instanceMatrix.needsUpdate=true;
+  const c=back(seg(t,S[2],S[2]+.7));this.cp.scale.setScalar(Math.max(c,.001));this.cp.position.y=.7+Math.sin(t*2)*.05;
+  this.nd.rotation.y=lerp(4,0,eo(seg(t,S[2]+.3,S[3])))*PI+Math.sin(t*3)*.05*(1-seg(t,S[2],S[3]));}});
+
+// S1 電場 vs 磁場
+add({build(g){g.position.set(-2.3,0,0);
+  const q=new THREE.Group();const ball=new THREE.Mesh(new THREE.SphereGeometry(.45,40,30),glow(0xffb020,{emissiveIntensity:.45}));q.add(ball);
+  const pl=label('+',{size:90,h:.55});pl.position.z=.5;q.add(pl);
+  for(let i=0;i<14;i++){const a=arrow(0xffd27a,.025);const d=new THREE.Vector3().setFromSphericalCoords(1,Math.acos(1-2*(i+.5)/14),i*2.4);a.quaternion.setFromUnitVectors(V(0,1,0),d);a.position.copy(d.clone().multiplyScalar(.5));a.setLen(.9);q.add(a);}
+  q.position.set(-1.5,.4,0);shadow(q);g.add(q);this.q=q;
+  const mg=new THREE.Group();mg.add(magnet(1.1,.36,.36));const dp=dipole({Ls:[1,1.4,1.85],planes:6,half:.55,rad:.016,phis:[52,72,100].map(d=>d*PI/180)});mg.add(dp);mg.position.set(1.5,.4,0);g.add(mg);this.mgr=mg;this.dp=dp;
+  const l1=label('電場',{color:'#ffd27a',h:.5});l1.position.set(-1.5,2.0,0);const l2=label('磁場',{color:'#7fe9ff',h:.5});l2.position.set(1.5,2.0,0);g.add(l1,l2);this.l=[l1,l2];
+  const vs=label('⟷',{h:.6});vs.position.set(0,.45,0);g.add(vs);this.vs=vs;},
+ cam:t=>[V(Math.sin(t*.1)*.6,1.8,10.5),V(0,.2,0)],ground:-1.2,
+ update(t,S){const a=back(seg(t,.2,1)),b=back(seg(t,S[1]-.5,S[1]+.4));this.q.scale.setScalar(Math.max(a,.001));this.q.rotation.y=t*.4;
+  this.mgr.scale.setScalar(Math.max(b,.001));this.mgr.rotation.y=-.4+Math.sin(t*.4)*.5;grow(this.dp.userData.lines,seg(t,S[1],S[1]+2));runSparks(this.dp.userData.sp,t,.3,t>S[1]+2?1:0);
+  this.l[0].visible=a>.5;this.l[1].visible=b>.5;this.vs.visible=t>S[1]+.4;}});
+
+// S2 磁極與磁力線（切半、相斥相吸）
+add({cam:t=>[V(Math.sin(t*.07)*1.2,1.7,10.2),V(0,.3,0)],ground:-1.6,
+ build(g){g.position.set(-2.3,.3,0);this.segs=[];const cols=[BLUE,BLUE,RED,RED];
+  const L=['S',null,null,'N'],L2=[null,'N','S',null];
+  this.pairL=new THREE.Group();this.pairR=new THREE.Group();g.add(this.pairL,this.pairR);
+  for(let i=0;i<4;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(.6,.55,.55),M(cols[i],{metalness:.35,roughness:.3,transparent:true}));m.castShadow=true;
+   const host=i<2?this.pairL:this.pairR;m.position.x=i<2?(i-1)*.6+.3:(i-2)*.6-.3;host.add(m);this.segs.push(m);
+   [[L[i],1],[L2[i],0]].forEach(([ch,first])=>{if(!ch)return;[1,-1].forEach(sd=>{const p=letterPlane(ch,.45);p.position.set(m.position.x,0,sd*.28);if(sd<0)p.rotation.y=PI;p.userData.late=!first;host.add(p);});});}
+  this.pairL.position.x=-.6;this.pairR.position.x=.6;
+  this.dp=dipole({Ls:[1.35,1.9,2.6],planes:6,half:1.2,nSpark:1,phis:[82,100,122].map(d=>d*PI/180)});g.add(this.dp);
+  const inner=new THREE.CatmullRomCurve3([V(-1.15,0,0),V(1.15,0,0)]);this.inner=new THREE.Mesh(new THREE.TubeGeometry(inner,20,.03,8),glow(0x7fe9ff));g.add(this.inner);
+  this.isp=sparksOn(inner,4,GOLD,.07);g.add(this.isp);
+  const ln=label('N',{color:'#ff8a80',h:.5}),ls=label('S',{color:'#8cc4ff',h:.5});ln.position.set(1.6,.9,0);ls.position.set(-1.6,.9,0);g.add(ln,ls);this.ln=[ln,ls];
+  this.rep=label('同極相斥！',{color:'#fff',bg:'rgba(232,69,60,.9)',h:.42});this.att=label('異極相吸！',{color:'#fff',bg:'rgba(61,139,217,.9)',h:.42});
+  this.rep.position.set(0,1.5,0);this.att.position.set(0,1.5,0);g.add(this.rep,this.att);
+  this.cut=new THREE.Mesh(new THREE.BoxGeometry(.04,1.1,1.1),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false}));g.add(this.cut);},
+ update(t,S,D){const p=back(seg(t,0,.8));this.g.scale.setScalar(Math.max(p,.001));
+  const fade=1-seg(t,S[4]-.9,S[4]-.2);show(this.dp,fade);grow(this.dp.userData.lines,seg(t,S[0]+.6,S[1]+2.5),.3);runSparks(this.dp.userData.sp,t,.18,t>S[1]?fade:0);
+  this.ln.forEach(l=>l.visible=t<S[4]-.5);
+  const cf=seg(t,S[4]-.2,S[4])*(1-seg(t,S[4],S[4]+.5));this.cut.material.opacity=cf;this.cut.scale.set(1+cf*2,1,1);
+  const see=seg(t,S[2]-.2,S[2]+.5)*(1-seg(t,S[3]+1,S[3]+1.6));this.segs.forEach(m=>m.material.opacity=1-.7*see);
+  show(this.inner,see);runSparks(this.isp.userData.sp,t,.5,see);
+  const pulse=t>S[3]&&t<S[4]?.5+.5*Math.sin((t-S[3])*6):0;this.dp.userData.mat.emissiveIntensity=.5+pulse*.8;
+  const sp=eo(seg(t,S[4]+.15,S[4]+1.2));const k=t>=S[4]?1:0;
+  this.segs[1].material.color.setHex(BLUE).lerp(new THREE.Color(RED),k);this.segs[2].material.color.setHex(RED).lerp(new THREE.Color(BLUE),k);
+  [this.pairL,this.pairR].forEach(pg=>pg.children.forEach(ch=>{if(ch.userData.late!==undefined&&ch.isMesh&&ch.geometry.type==='PlaneGeometry'&&ch.userData.late)ch.visible=k>.5;}));
+  const rp=seg(t,S[6],S[6]+1.3),at=seg(t,S[6]+1.6,D-.6);
+  this.pairR.rotation.y=PI*eio(seg(t,S[6],S[6]+.6))*(1-eio(seg(t,S[6]+1.4,S[6]+1.9)));
+  let gap=lerp(.6,1.4,sp)+eo(rp)*.8*(1-eio(at));gap=lerp(gap,.62,eio(at));
+  const shake=rp>0&&rp<1?Math.sin(t*50)*.03:0;this.pairL.position.x=-gap+shake;this.pairR.position.x=gap-shake;
+  this.rep.visible=rp>.15&&at<=0;this.att.visible=at>.5;}});
+
+// S3 磁通量：網子
+add({cam:t=>[V(Math.sin(t*.08)*.6,2.2,10.4),V(0,.2,0)],ground:-2.2,
+ build(g){g.position.set(-2.3,.1,0);g.rotation.y=-.45;g.scale.setScalar(.82);const mg=magnet(1.6,.5,.5);mg.position.x=-.9;g.add(mg);this.mg=mg;
+  const dp=dipole({Ls:[1.3,1.8,2.4,3.1],planes:8,half:.8,rad:.018,phis:[66,80,98,120].map(d=>d*PI/180)});dp.position.x=-.9;g.add(dp);this.dp=dp;
+  const net=new THREE.Group();const fr=M(GOLD,{metalness:.6,roughness:.3});const s=1.5;
+  [[0,s/2,.06,s+.06],[0,-s/2,.06,s+.06]].forEach(([y,z,a,b])=>{});
+  for(const [y,z,w,h] of [[s/2,0,.06,s],[-s/2,0,.06,s]]){const b=new THREE.Mesh(new THREE.BoxGeometry(.06,.06,s+.06),fr);b.position.set(0,y,z);net.add(b);}
+  for(const z of [s/2,-s/2]){const b=new THREE.Mesh(new THREE.BoxGeometry(.06,s,.06),fr);b.position.set(0,0,z);net.add(b);}
+  const pl=new THREE.Mesh(new THREE.PlaneGeometry(s,s),new THREE.MeshStandardMaterial({color:0x7fe9ff,transparent:true,opacity:.28,side:THREE.DoubleSide,emissive:0x2aa,emissiveIntensity:.4}));pl.rotation.y=PI/2;net.add(pl);
+  const la=label('A',{color:'#ffd23f',h:.45});la.position.set(0,1.05,.6);net.add(la);
+  net.position.set(1.35,.55,0);shadow(net);g.add(net);this.net=net;
+  const lm=label('m',{color:'#fff',h:.45});lm.position.set(-.5,.6,.3);g.add(lm);this.lm=lm;
+  const lf=label('φ ＝ B × A',{color:'#fff',bg:'rgba(10,40,48,.85)',h:.42});lf.position.set(1.2,-.95,0);g.add(lf);this.lf=lf;},
+ update(t,S){const p=back(seg(t,0,.7));this.mg.scale.setScalar(Math.max(p,.001));this.lm.visible=t>.8&&t<S[2];
+  grow(this.dp.userData.lines,seg(t,S[1],S[1]+2.5),.25);runSparks(this.dp.userData.sp,t,.22,t>S[1]+1?1:0);
+  const n=back(seg(t,S[2],S[2]+.7));this.net.scale.setScalar(Math.max(n,.001));this.net.rotation.z=-eio(seg(t,S[6],S[6]+1.2))*.9;
+  this.lf.visible=t>S[3];}});
+
+// S4 庫侖磁力定律＋磁場強度
+add({cam:t=>[V(Math.sin(t*.08)*.8,1.8,10),V(0,.2,0)],ground:-1.3,
+ build(g){g.position.set(-2.3,.2,0);const A=new THREE.Group();g.add(A);this.A=A;
+  const mk=(col,tx)=>{const s=new THREE.Group();s.add(new THREE.Mesh(new THREE.SphereGeometry(.38,40,30),M(col,{metalness:.4,roughness:.25})));const l=label(tx,{h:.4});l.position.y=.7;s.add(l);shadow(s);return s;};
+  this.m1=mk(RED,'m₁');this.m2=mk(RED,'m₂');A.add(this.m1,this.m2);
+  this.f1=arrow(GOLD,.06);this.f2=arrow(GOLD,.06);this.f1.rotation.z=PI/2;this.f2.rotation.z=-PI/2;A.add(this.f1,this.f2);
+  const rl=new THREE.Mesh(new THREE.BoxGeometry(1,.02,.02),M(0xffffff));A.add(rl);this.rl=rl;this.rlab=label('r',{color:'#ffd23f',h:.42});A.add(this.rlab);
+  const B=new THREE.Group();g.add(B);this.B=B;
+  for(let i=0;i<5;i++){const a=arrow(0x3ddc84,.035);a.rotation.z=-.6;a.position.set(-1.6+i*.8,-1.1,0);a.setLen(2.6);B.add(a);}
+  const tp=new THREE.Mesh(new THREE.SphereGeometry(.22,32,24),glow(RED,{emissiveIntensity:.3}));tp.position.set(.1,.1,.3);B.add(tp);this.tp=tp;
+  const tl=label('m ＝ 1 Wb',{h:.36});tl.position.set(-.5,-.4,.3);B.add(tl);
+  this.tf=arrow(GOLD,.06);this.tf.rotation.z=-.6;this.tf.position.copy(tp.position);B.add(this.tf);
+  const fl=label('F',{color:'#ffd23f',h:.45});fl.position.set(.9,1.3,.3);B.add(fl);const hl=label('H',{color:'#3ddc84',h:.5});hl.position.set(1.9,1.5,0);B.add(hl);shadow(B);},
+ update(t,S){const sw=seg(t,S[4]-.4,S[4]+.4);show(this.A,1-sw);show(this.B,sw);this.B.scale.setScalar(Math.max(back(sw),.001));
+  const d=2.4+1.1*Math.sin(Math.max(0,t-S[1])*.9)*seg(t,S[1],S[1]+1);this.m1.position.x=-d/2;this.m2.position.x=d/2;
+  const L=cl(.55*(2.4/d)**2,.12,1.1)*back(seg(t,S[1],S[1]+.6));this.f1.position.x=-d/2-.4;this.f2.position.x=d/2+.4;this.f1.setLen(L);this.f2.setLen(L);
+  this.rl.scale.x=d;this.rl.position.y=-.6;this.rlab.position.set(0,-.85,0);
+  const pulse=1+.15*Math.sin(t*4)*seg(t,S[4],S[4]+1);this.tp.scale.setScalar(pulse);this.tf.setLen(1.2*back(seg(t,S[4]+.5,S[4]+1.2))+.001);}});
+
+// S5 磁路
+add({cam:t=>[V(Math.sin(t*.1)*1.2,1.9,10.4),V(0,.6,0)],ground:-1.0,
+ build(g){g.position.set(-2.3,0,0);const mg=magnet(1.6,.5,.5);g.add(mg);
+  this.air=dipole({Ls:[1.4,2,2.7],planes:8,half:.8,rad:.018,phis:[68,88,112].map(d=>d*PI/180)});g.add(this.air);
+  const core=new THREE.Group(),cm=M(0x9aa4ad,{metalness:.75,roughness:.3,transparent:true,opacity:.55});
+  const bx=(w,h,x,y)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,.6),cm);b.position.set(x,y,0);core.add(b);};
+  bx(.5,2.6,1.6,1.05);bx(.5,2.6,-1.6,1.05);bx(3.7,.5,0,2.35);bx(.6,.5,1.15,0);bx(.6,.5,-1.15,0);shadow(core);g.add(core);this.core=core;
+  const path=pathCurve([V(.8,0,0),V(1.6,0,0),V(1.6,2.35,0),V(-1.6,2.35,0),V(-1.6,0,0),V(-.8,0,0)]);
+  this.fl=sparksOn(path,26,CYAN,.075);g.add(this.fl);
+  const lb=label('磁阻小（比空氣小）',{h:.32,bg:'rgba(10,40,48,.85)'});lb.position.set(-2.7,1.8,.4);g.add(lb);this.lb=lb;
+  const lm=label('磁動勢（推出磁的力量）',{h:.32,bg:'rgba(10,40,48,.85)'});lm.position.set(0,-.75,.4);g.add(lm);this.lm=lm;
+  this.apps=['電動機','發電機','變壓器','電磁鐵'].map((s,i)=>{const l=label(s,{h:.36,bg:'rgba(232,69,60,.92)'});l.position.set(-2.1+i*1.4,3.25,0);g.add(l);return l;});},
+ update(t,S){grow(this.air.userData.lines,seg(t,.2,2.5),.2);const ca=seg(t,S[1],S[2]);show(this.air,1-ca);runSparks(this.air.userData.sp,t,.25,1-ca);
+  show(this.core,eo(ca));runSparks(this.fl.userData.sp,t,.12,seg(t,S[2]-.5,S[2]+.5));
+  this.lb.visible=t>S[2]+.5&&t<S[3];this.lm.visible=t>S[2]+1;this.apps.forEach((l,i)=>{const a=back(seg(t,S[3]+i*.4,S[3]+i*.4+.5));l.visible=a>0;l.scale.set(a*l.userData.h*l.material.map.image.width/l.material.map.image.height,a*l.userData.h,1);});}});
+
+// S6 磁動勢：螺線管 → 環形線圈
+add({cam:t=>[V(Math.sin(t*.09)*1.0,1.9,10),V(0,.2,0)],ground:-1.6,
+ build(g){g.position.set(-2.3,.2,0);const sol=new THREE.Group();g.add(sol);this.sol=sol;
+  const coreM=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,3.2,40),M(0x9aa4ad,{metalness:.7,roughness:.3,transparent:true,opacity:.35}));coreM.rotation.z=PI/2;sol.add(coreM);
+  this.helix=[5,11].map(n=>{const pts=[];for(let i=0;i<=600;i++){const s=i/600,x=-1.5+3*s;pts.push(V(x,.68*Math.cos(2*PI*n*s),.68*Math.sin(2*PI*n*s)));}
+   const cu=new THREE.CatmullRomCurve3(pts),gp=new THREE.Group();gp.add(new THREE.Mesh(new THREE.TubeGeometry(cu,800,.05,8),M(0xd9822b,{metalness:.8,roughness:.3})));
+   const cs=sparksOn(cu,30,GOLD,.06);gp.add(cs);gp.userData.sp=cs.userData.sp;sol.add(gp);return gp;});
+  const ax=new THREE.CatmullRomCurve3([V(-1.6,0,0),V(1.6,0,0)]);this.ax=sparksOn(ax,8,CYAN,.09);sol.add(this.ax);
+  this.dp=dipole({Ls:[2.1,2.8],planes:6,half:1.5,rad:.018,phis:[94,118].map(d=>d*PI/180)});sol.add(this.dp);
+  this.big=arrow(CYAN,.09);this.big.rotation.z=-PI/2;this.big.position.x=1.8;sol.add(this.big);
+  const fl=label('𝓕 ＝ N I',{h:.5});fl.position.set(2.6,.8,0);sol.add(fl);this.fl=fl;
+  this.marks=[-1,0,1].map(x=>{const r=new THREE.Mesh(new THREE.CylinderGeometry(.75,.75,.04,40),new THREE.MeshStandardMaterial({color:GOLD,emissive:GOLD,emissiveIntensity:.6,transparent:true,opacity:.45}));r.rotation.z=PI/2;r.position.x=x;sol.add(r);return r;});
+  const ll=label('ℓ',{color:'#ffd23f',h:.5});ll.position.set(0,-1.15,0);sol.add(ll);this.ll=ll;shadow(sol);
+  const to=toroid(1.35,.3,16);to.rotation.x=-.35;g.add(to);this.to=to;
+  const dash=new THREE.Group();for(let i=0;i<40;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(.03,8,8),new THREE.MeshBasicMaterial({color:0xff6b6b,transparent:true}));const u=i/40*2*PI;d.position.set(1.35*Math.cos(u),1.35*Math.sin(u),.0);dash.add(d);}
+  to.add(dash);const l2=label('ℓ ＝ 2πr',{color:'#ffd23f',h:.45,bg:'rgba(10,40,48,.85)'});l2.position.set(0,1.95,0);to.add(l2);},
+ update(t,S,D){const sw=seg(t,S[6]-.3,S[6]+.5);show(this.sol,1-sw);show(this.to,sw);this.to.scale.setScalar(Math.max(back(sw),.001));
+  const n2=seg(t,S[2],S[2]+.6);this.helix[0].visible=n2<.5&&sw<1;this.helix[1].visible=n2>=.5&&sw<1;
+  const cur=t>S[0]+1?1:0;this.helix.forEach(h=>runSparks(h.userData.sp,t,.06,cur));
+  const k=n2>=.5?1.8:1;runSparks(this.ax.userData.sp,t,.25*k,cur);grow(this.dp.userData.lines,seg(t,S[0]+1.5,S[1]+1));runSparks(this.dp.userData.sp,t,.15*k,t>S[1]?1:0);
+  this.big.setLen((.5+.5*k)*back(seg(t,S[1],S[1]+.6))+.001);this.fl.visible=t>S[1];
+  const mk=seg(t,S[3],S[3]+.5)*(1-seg(t,S[6]-.5,S[6]));this.marks.forEach((m,i)=>{m.visible=mk>0;m.material.opacity=.45*mk*(.6+.4*Math.sin(t*4-i));});this.ll.visible=mk>0;
+  runSparks(this.to.userData.fl,t,.12,1);runSparks(this.to.userData.cur,t,.02,1);this.to.rotation.z=t*.1;}});
+
+// 延伸：什麼是磁化（鐵釘 → 磁域）
+add({cam:t=>[V(Math.sin(t*.08)*.8,2.0,10.2),V(0,.2,0)],ground:-1.4,
+ build(g){g.position.set(-2.3,.2,0);
+  const A=new THREE.Group();g.add(A);this.A=A;const steel=M(0xb8c2cc,{metalness:.85,roughness:.25});
+  const nail=new THREE.Group();const sh=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,2.6,24),steel);sh.rotation.z=PI/2;
+  const tip=new THREE.Mesh(new THREE.ConeGeometry(.09,.35,24),steel);tip.rotation.z=-PI/2;tip.position.x=1.47;
+  const hd=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.06,32),steel);hd.rotation.z=PI/2;hd.position.x=-1.3;nail.add(sh,tip,hd);nail.position.set(.2,.4,0);A.add(nail);this.nail=nail;
+  this.nm=magnet(1.2,.45,.45);this.nm.rotation.y=PI;A.add(this.nm);
+  this.clips=[0,1,2].map(i=>{const c=new THREE.Mesh(new THREE.TorusGeometry(.14,.025,10,32),M(0xdfe6ee,{metalness:.9,roughness:.2}));c.scale.set(1,1.8,1);A.add(c);return c;});
+  this.glowN=new THREE.Mesh(new THREE.SphereGeometry(.4,24,16),new THREE.MeshBasicMaterial({color:CYAN,transparent:true,opacity:0,depthWrite:false}));this.glowN.position.set(1.7,.4,0);A.add(this.glowN);shadow(A);
+  const B=new THREE.Group();g.add(B);this.B=B;
+  this.blk=new THREE.Mesh(new THREE.BoxGeometry(3.6,1.8,1.8),new THREE.MeshStandardMaterial({color:0x8a96a2,metalness:.5,roughness:.4,transparent:true,opacity:.18,emissive:CYAN,emissiveIntensity:0,depthWrite:false}));B.add(this.blk);
+  const dcols=[0xffb020,0x3ddc84,0xb388ff,0xff6b9d];this.doms=[];let r=11;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+  for(let d=0;d<4;d++){const box=new THREE.Mesh(new THREE.BoxGeometry(.86,1.66,1.66),new THREE.MeshBasicMaterial({color:dcols[d],transparent:true,opacity:0,depthWrite:false}));box.position.x=-1.35+d*.9;B.add(box);
+   const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd()*PI*2,rnd()*PI*2,rnd()*PI*2));const minis=[];
+   for(let y=0;y<3;y++)for(let z=0;z<3;z++)for(let x=0;x<2;x++){const m=new THREE.Group();
+    const b1=new THREE.Mesh(new THREE.BoxGeometry(.13,.08,.08),M(BLUE)),b2=new THREE.Mesh(new THREE.BoxGeometry(.13,.08,.08),M(RED));b1.position.x=-.065;b2.position.x=.065;m.add(b1,b2);
+    m.position.set(-1.57+d*.9+x*.44,-.55+y*.55,-.55+z*.55);m.quaternion.copy(q);B.add(m);minis.push(m);}
+   this.doms.push({box,q,minis});}
+  this.Hs=[-.6,0,.6].map(y=>{const a=arrow(CYAN,.04);a.rotation.z=-PI/2;a.position.set(-2.9,y,1.05);a.setLen(5.8);B.add(a);return a;});
+  this.lH=label('外加磁場 H',{color:'#7fe9ff',h:.36});this.lH.position.set(-2.4,1.35,0);B.add(this.lH);
+  this.lD=label('磁域',{h:.34,bg:'rgba(10,40,48,.85)'});this.lD.position.set(-1.35,1.35,0);B.add(this.lD);
+  this.l1=label('下課的教室：大家朝不同方向',{h:.32,bg:'rgba(10,40,48,.85)'});this.l1.position.set(0,-1.45,0);B.add(this.l1);
+  this.l2=label('老師：全體起立，向前看！',{h:.32,bg:'rgba(232,69,60,.92)'});this.l2.position.set(0,-1.45,0);B.add(this.l2);
+  this.lS=label('S',{color:'#8cc4ff',h:.5});this.lS.position.set(-2.1,0,0);this.lN=label('N',{color:'#ff8a80',h:.5});this.lN.position.set(2.1,0,0);B.add(this.lS,this.lN);
+  this.lSat=label('磁飽和：全部轉好了',{h:.34,bg:'rgba(232,69,60,.92)'});this.lSat.position.set(.6,1.35,0);B.add(this.lSat);},
+ update(t,S,D){const sw=seg(t,S[3]-.3,S[3]+.4);show(this.A,1-sw);show(this.B,sw);this.B.scale.setScalar(Math.max(.8*back(sw),.001));this.B.position.x=.3;
+  const ap=eio(seg(t,S[1],S[1]+1.2)),aw=eio(seg(t,S[2]-.6,S[2]));this.nm.position.set(lerp(-3.2,-1.75,ap)-aw*1.2,.4,0);this.nm.visible=t<S[3];
+  const mag=seg(t,S[1]+1,S[1]+2);this.glowN.material.opacity=mag*(.25+.1*Math.sin(t*5))*(1-sw);
+  this.clips.forEach((c,i)=>{const j=eo(seg(t,S[1]+1.8+i*.3,S[1]+2.3+i*.3));c.position.set(lerp(1.2+i*.3,1.72,j),lerp(-.9,.12-i*.32,j),lerp(.6-i*.2,0,j));c.rotation.set(0,lerp(.8,0,j),lerp(1.2,0,j));});
+  const dv=seg(t,S[4],S[4]+.6)*(1-seg(t,S[8],S[8]+1));this.doms.forEach(d=>d.box.material.opacity=.16*dv);this.lD.visible=dv>.3;
+  const Hv=seg(t,S[7]-.2,S[7]+.5);this.Hs.forEach(a=>{a.visible=Hv>0;a.scale.setScalar(Math.max(Hv,.001));});this.lH.visible=Hv>.5;
+  this.doms.forEach((d,k)=>{const p=eio(seg(t,S[7]+.4+k*.7,S[7]+1.6+k*.7));const id=new THREE.Quaternion();
+   d.minis.forEach((m,n)=>{const w=new THREE.Quaternion().setFromAxisAngle(V(0,1,0),.15*Math.sin(t*3+n)*(1-p)*(t<S[7]?1:0));m.quaternion.copy(d.q).multiply(w).slerp(id,p);});});
+  const all=eio(seg(t,S[7]+1.6,S[8]+1.5));this.blk.material.emissiveIntensity=.45*all;this.lS.visible=this.lN.visible=all>.7;
+  this.l1.visible=t>S[6]&&t<S[7];this.l2.visible=t>=S[7]&&t<S[8];this.lSat.visible=t>S[9]+.3;
+  this.B.rotation.y=-.35+Math.sin(t*.25)*.15;}});
+
+// S7 導磁係數：空氣/鐵 → μr 長條 → BH 曲線
+add({cam:t=>[V(Math.sin(t*.07)*.8,1.4,10.6),V(0,.4,0)],ground:-1.35,
+ build(g){g.position.set(-2.4,0,0);const P=new THREE.Group();g.add(P);this.P=P;
+  const blk=(x,col,n,name)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(1.4,1.4,1.4),M(col,{transparent:true,opacity:.45,metalness:.5}));b.position.set(x,.4,0);P.add(b);
+   const l=label(name,{h:.42});l.position.set(x,1.55,0);P.add(l);const sp=[];
+   for(let i=0;i<n;i++){const y=.4+(n>1?((i%4)/3-.5):0)*1.0,z=n>1?(Math.floor(i/4)/2-.5)*.9:0;const cu=new THREE.CatmullRomCurve3([V(x-1.1,y,z),V(x+1.1,y,z)]);const s=sparksOn(cu,3,CYAN,.06);P.add(s);sp.push(...s.userData.sp);}
+   return sp;};
+  this.spA=blk(-1.3,0xbfe9ff,1,'空氣');this.spI=blk(1.3,0x7a8590,12,'鐵');shadow(P);
+  const Bg=new THREE.Group();g.add(Bg);this.Bg=Bg;
+  const data=[['鈷',18000,0xe8453c],['鐵',5000,0xe8453c],['鎳',600,0xe8453c],['鋁',1.000022,0x3ddc84],['空氣',1.0000004,0x3ddc84],['銅',.999994,0x3d8bd9],['水',.999992,0x3d8bd9]];
+  this.bars=data.map(([n,v,col],i)=>{const h=v>10?Math.log10(v)*.62:.18;const b=new THREE.Mesh(new THREE.BoxGeometry(.5,1,.5),M(col,{metalness:.3}));b.castShadow=true;b.userData.h=h;
+   const x=-2.4+i*.8;b.position.x=x;Bg.add(b);const l=label(n,{h:.32});l.position.set(x,-.35,.3);Bg.add(l);const lv=label(v>10?String(v):'≈1',{h:.27,color:'#ffd23f'});lv.position.set(x,h+.25,.3);Bg.add(lv);b.userData.lv=lv;b.userData.i=i;return b;});
+  Bg.position.y=-.9;
+  const C=new THREE.Group();g.add(C);this.C=C;const W=4.4,H=2.8,ox=-2.2,oy=-1.1;
+  const axm=M(0xffffff,{emissive:0xffffff,emissiveIntensity:.3});
+  const xa=new THREE.Mesh(new THREE.BoxGeometry(W,.03,.03),axm);xa.position.set(ox+W/2,oy,0);const ya=new THREE.Mesh(new THREE.BoxGeometry(.03,H,.03),axm);ya.position.set(ox,oy+H/2,0);C.add(xa,ya);
+  const lx=label('H（At/m）',{h:.28});lx.position.set(ox+W-.2,oy-.3,0);const ly=label('B（T）',{h:.28});ly.position.set(ox-.05,oy+H+.2,0);C.add(lx,ly);
+  const curve=(f,col,name)=>{const pts=[];for(let i=0;i<=120;i++){const Hh=i/120*10000;pts.push(V(ox+Hh/10000*W,oy+f(Hh)/2*H,0));}
+   const cu=new THREE.CatmullRomCurve3(pts),m=new THREE.Mesh(new THREE.TubeGeometry(cu,160,.035,10),glow(col,{emissiveIntensity:.5}));C.add(m);const l=label(name,{h:.32,color:'#fff'});l.position.copy(pts[120]).add(V(.35,.12,0));C.add(l);return m;};
+  this.cv=[curve(h=>1.5*(1-Math.exp(-h/450))+h*.000005,0xff5a4f,'鋼'),curve(h=>.6*(1-Math.exp(-h/700))+h*.000003,0xffb020,'鐵'),curve(h=>h*.000006,0x7fe9ff,'空氣')];
+  this.sat=new THREE.Mesh(new THREE.SphereGeometry(.09,20,16),glow(GOLD,{emissiveIntensity:1}));this.sat.position.set(ox+3000/10000*W,oy+1.5/2*H,.05);C.add(this.sat);
+  const sl=label('磁飽和',{h:.34,bg:'rgba(232,69,60,.92)'});sl.position.set(ox+1.4,oy+H+.05,0);C.add(sl);this.sl=sl;
+  const sponge=new THREE.Mesh(new THREE.BoxGeometry(.7,.45,.45),M(0xffe066,{roughness:.9,metalness:0}));sponge.position.set(ox+3.5,oy+2.3,0);C.add(sponge);this.sponge=sponge;
+  const drops=[];for(let i=0;i<5;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(.05,10,8),new THREE.MeshBasicMaterial({color:0x7fd3ff,transparent:true}));C.add(d);drops.push(d);}this.drops=drops;},
+ update(t,S){const a=1-seg(t,S[3]-.4,S[3]),b=seg(t,S[3]-.2,S[3]+.3)*(1-seg(t,S[5]-.4,S[5])),c=seg(t,S[5]-.2,S[5]+.3);
+  show(this.P,a);show(this.Bg,b);show(this.C,c);runSparks(this.spA,t,.2,a);runSparks(this.spI,t,.2,a*seg(t,S[0]+1,S[0]+2));
+  this.bars.forEach(m=>{const st=m.userData.i<3?S[3]:S[4];const p=eo(seg(t,st+m.userData.i%3*.25,st+m.userData.i%3*.25+.8));const h=Math.max(m.userData.h*p,.001);m.scale.y=h;m.position.y=h/2;m.userData.lv.visible=p>.9&&b>.5;});
+  this.cv.forEach((m,i)=>{const n=m.geometry.index.count;m.geometry.setDrawRange(0,Math.floor(n*eio(seg(t,S[5]+i*.6,S[5]+i*.6+2.2))/3)*3);});
+  const sp=seg(t,S[6],S[6]+.5);this.sat.scale.setScalar((1+.4*Math.sin(t*6))*sp+.001);this.sl.visible=sp>0;
+  const sg=seg(t,S[7]-.3,S[7]+.3);this.sponge.visible=sg>0;this.sponge.scale.setScalar(Math.max(back(sg),.001));
+  this.drops.forEach((d,i)=>{const u=((t*.9+i/5)%1);d.visible=sg>0;d.position.set(this.sponge.position.x-.2+i*.1,this.sponge.position.y+.8-u*.5,0);d.material.opacity=u<.6?1:Math.max(0,1-(u-.6)*5);});}});
+
+// S8 磁阻
+add({cam:t=>[V(Math.sin(t*.08)*.9,2.0,10),V(0,.2,0)],ground:-1.4,
+ build(g){g.position.set(-2.3,.2,0);const A=new THREE.Group();g.add(A);this.A=A;
+  this.cyM=M(0x9aa4ad,{metalness:.7,roughness:.3,transparent:true,opacity:.5});this.cy=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,48),this.cyM);this.cy.rotation.z=PI/2;this.cy.castShadow=true;A.add(this.cy);
+  this.parts=[];const pm=new THREE.MeshBasicMaterial({color:CYAN});let r=3;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+  for(let i=0;i<46;i++){const s=new THREE.Mesh(new THREE.SphereGeometry(.05,10,8),pm);A.add(s);this.parts.push({s,y:rnd()*2-1,z:rnd()*2-1,o:rnd()});}
+  this.lL=label('ℓ',{color:'#ffd23f',h:.45});this.lA=label('A',{color:'#ffd23f',h:.45});this.lU=label('μ',{color:'#ffd23f',h:.45});A.add(this.lL,this.lA,this.lU);
+  this.dim=new THREE.Mesh(new THREE.BoxGeometry(1,.02,.02),M(0xffffff));A.add(this.dim);
+  const B=new THREE.Group();g.add(B);this.B=B;const src=new THREE.Mesh(new THREE.BoxGeometry(.5,2.4,.6),M(RED));src.position.x=-2;const snk=new THREE.Mesh(new THREE.BoxGeometry(.5,2.4,.6),M(BLUE));snk.position.x=2;B.add(src,snk);
+  const p1=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,3.5,24),M(0xbfe9ff,{transparent:true,opacity:.4}));p1.rotation.z=PI/2;p1.position.y=.8;
+  const p2=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,3.5,40),M(0x7a8590,{metalness:.7,transparent:true,opacity:.55}));p2.rotation.z=PI/2;p2.position.y=-.55;B.add(p1,p2);
+  const s1=sparksOn(new THREE.CatmullRomCurve3([V(-1.75,.8,0),V(1.75,.8,0)]),2,CYAN,.06),s2=sparksOn(new THREE.CatmullRomCurve3([V(-1.75,-.55,0),V(1.75,-.55,0)]),16,CYAN,.08);B.add(s1,s2);this.bs=[...s1.userData.sp,...s2.userData.sp];
+  const t1=label('空氣：磁阻大',{h:.3,bg:'rgba(10,40,48,.85)'});t1.position.set(0,1.3,0);const t2=label('鐵：磁阻小',{h:.3,bg:'rgba(10,40,48,.85)'});t2.position.set(0,-1.25,0);B.add(t1,t2);shadow(B);},
+ update(t,S){const sw=seg(t,S[4]-.3,S[4]+.4);show(this.A,1-sw);show(this.B,sw);
+  const L=2.4+1.4*eio(seg(t,S[2],S[2]+1))*(1-eio(seg(t,S[3]-.6,S[3]))),rad=.45+.35*eio(seg(t,S[3],S[3]+1));
+  const mu=seg(t,S[3]+.5,S[3]+1.5);this.cyM.color.setHex(0x9aa4ad).lerp(new THREE.Color(0x5f7fa6),mu);
+  const sc=back(seg(t,0,.7))+.001;this.cy.scale.set(rad*sc,L*sc,rad*sc);
+  const Rm=L/(rad*rad*(1+mu*2)),sp=.9/Rm;
+  this.parts.forEach(p=>{const u=((p.o+t*sp*.5)%1);p.s.position.set(-L/2+u*L,p.y*rad*.8,p.z*rad*.8);p.s.visible=sc>.5;});
+  this.dim.scale.x=L;this.dim.position.y=-rad-.25;this.lL.position.set(0,-rad-.5,0);this.lA.position.set(-L/2-.35,rad+.15,0);this.lU.position.set(0,rad+.35,0);
+  const red=seg(t,S[2],S[2]+1)*(1-seg(t,S[3]-.6,S[3]));this.cyM.emissive.setRGB(.5*red,0,0);
+  runSparks(this.bs,t,.25,sw);}});
+
+// S9 剩磁與磁滯
+add({cam:t=>[V(Math.sin(t*.07)*.7,.6,10.2),V(0,.3,0)],ground:-9,
+ build(g){g.position.set(-2.3,.35,0);const sx=.75,sy=1.05,Hm=3,Bs=1.6,Hc=.8,w=1.0,h0=1.3;
+  const axm=M(0xffffff,{emissive:0xffffff,emissiveIntensity:.3});const xa=new THREE.Mesh(new THREE.BoxGeometry(5.4,.03,.03),axm),ya=new THREE.Mesh(new THREE.BoxGeometry(.03,4.2,.03),axm);g.add(xa,ya);
+  const lH=label('H',{h:.4});lH.position.set(2.9,-.25,0);const lB=label('B',{h:.4});lB.position.set(-.3,2.2,0);g.add(lH,lB);
+  const P=(H,B)=>V(H*sx,B*sy,0);const tanh=Math.tanh;
+  const init=[],desc=[],asc=[];for(let i=0;i<=60;i++){const H=i/60*Hm;init.push(P(H,Bs*tanh(H/h0)));}
+  for(let i=0;i<=120;i++){const H=Hm-i/120*2*Hm;desc.push(P(H,Bs*tanh((H+Hc)/w)));}for(let i=0;i<=120;i++){const H=-Hm+i/120*2*Hm;asc.push(P(H,Bs*tanh((H-Hc)/w)));}
+  const mk=(pts,col,r=.04)=>{const cu=new THREE.CatmullRomCurve3(pts),m=new THREE.Mesh(new THREE.TubeGeometry(cu,200,r,10),glow(col,{emissiveIntensity:.55}));g.add(m);return {cu,m};};
+  this.I=mk(init,0x3ddc84);this.Dd=mk(desc,0x3ddc84);this.Aa=mk(asc,0x3ddc84);
+  const bY=Bs*tanh(Hc/w);this.bY=bY;this.ob=new THREE.Mesh(new THREE.BoxGeometry(.09,bY*sy,.09),glow(0xff3b30,{emissiveIntensity:.8}));this.ob.position.set(0,bY*sy/2,0);g.add(this.ob);
+  this.oc=new THREE.Mesh(new THREE.BoxGeometry(Hc*sx,.09,.09),glow(0xffb020,{emissiveIntensity:.8}));this.oc.position.set(-Hc*sx/2,0,0);g.add(this.oc);
+  const shp=new THREE.Shape();desc.forEach((p,i)=>i?shp.lineTo(p.x,p.y):shp.moveTo(p.x,p.y));asc.forEach(p=>shp.lineTo(p.x,p.y));
+  this.area=new THREE.Mesh(new THREE.ShapeGeometry(shp),new THREE.MeshBasicMaterial({color:0xff7a30,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));this.area.position.z=-.02;g.add(this.area);
+  this.dot=new THREE.Mesh(new THREE.SphereGeometry(.12,24,18),glow(GOLD,{emissiveIntensity:1}));g.add(this.dot);
+  const pts={o:P(0,0),a:P(Hm,Bs*tanh(Hm/h0)),b:P(0,bY),c:P(-Hc,0),d:P(-Hm,-Bs*tanh((Hm-Hc)/w)),e:P(0,-bY)};
+  this.labs=Object.entries(pts).map(([k,p])=>{const l=label(k,{h:.36,color:'#ffd23f'});l.position.copy(p).add(V(k==='a'?.25:-.22,k==='d'||k==='e'?-.25:.25,.1));g.add(l);return [k,l];});
+  this.lr=label('剩磁',{h:.32,bg:'rgba(255,59,48,.92)'});this.lr.position.set(.55,bY*sy/2,0);this.lc=label('矯頑磁力',{h:.32,bg:'rgba(255,176,32,.95)'});this.lc.position.set(-Hc*sx/2,-.4,0);this.la=label('磁滯損失 → 熱',{h:.34,bg:'rgba(232,90,40,.95)'});this.la.position.set(0,-2.05,0);g.add(this.lr,this.lc,this.la);
+  this.coil=new THREE.Group();const cc=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,1.3,24),M(0x7a8590,{metalness:.7}));cc.rotation.z=PI/2;this.coil.add(cc);
+  const hp=[];for(let i=0;i<=200;i++){const s=i/200;hp.push(V(-.55+1.1*s,.28*Math.cos(2*PI*6*s),.28*Math.sin(2*PI*6*s)));}this.coil.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hp),300,.03,8),M(0xd9822b,{metalness:.8})));
+  this.coilGlow=new THREE.Mesh(new THREE.SphereGeometry(.5,24,18),new THREE.MeshBasicMaterial({color:CYAN,transparent:true,opacity:0,depthWrite:false}));this.coil.add(this.coilGlow);
+  this.coil.position.set(-1.9,1.95,0);this.coil.scale.setScalar(.8);g.add(this.coil);},
+ update(t,S,D){const draw=(o,p)=>{const n=o.m.geometry.index.count;o.m.geometry.setDrawRange(0,Math.floor(n*cl(p)/3)*3);};
+  const p1=eio(seg(t,S[0]+.3,S[1])),p2=seg(t,S[1]+.3,S[2]),p3=seg(t,S[3],S[4]),p4=seg(t,S[5],S[6]);
+  const ud=p2<1?.5*p2:(p4<=0?.5+.1333*p3:.6333+.3667*Math.min(1,p4/.3));draw(this.I,p1);draw(this.Dd,t>S[1]+.3?ud:0);draw(this.Aa,p4>.3?(p4-.3)/.7:0);
+  const pt=t<S[1]+.3?this.I.cu.getPointAt(p1):(p4>.3?this.Aa.cu.getPointAt((p4-.3)/.7):this.Dd.cu.getPointAt(cl(ud)));
+  this.dot.position.copy(pt);this.dot.position.z=.05;
+  this.ob.visible=t>S[2];this.ob.scale.y=Math.max(eo(seg(t,S[2],S[2]+.6)),.001);this.oc.visible=t>S[4];this.oc.scale.x=Math.max(eo(seg(t,S[4],S[4]+.6)),.001);
+  this.lr.visible=t>S[2]+.4;this.lc.visible=t>S[4]+.4;const ar=seg(t,S[6],S[6]+1);this.area.material.opacity=ar*(.35+.12*Math.sin(t*5));this.la.visible=ar>.3;
+  const vis={o:t>0,a:t>S[1],b:t>S[2],c:t>S[4],d:p4>.3,e:p4>.6};this.labs.forEach(([k,l])=>l.visible=vis[k]);
+  this.coilGlow.material.opacity=cl(Math.abs(pt.y)/1.7)*.5;this.coilGlow.material.color.setHex(pt.y>=0?CYAN:0xff8a80);this.coil.rotation.x=t*.3;}});
+
+// 延伸：軟磁與硬磁
+add({cam:t=>[V(Math.sin(t*.07)*.5,.5,10.2),V(0,.3,0)],ground:-9,
+ build(g){g.position.set(-2.3,.4,0);const tanh=Math.tanh;
+  const mk=(x0,Hc,w,col,name)=>{const G=new THREE.Group();G.position.x=x0;g.add(G);const sx=.36,sy=.68,Hm=3,Bs=1.6,P=(H,B)=>V(H*sx,B*sy,0);
+   const axm=M(0xffffff,{emissive:0xffffff,emissiveIntensity:.3});const xa=new THREE.Mesh(new THREE.BoxGeometry(2.5,.025,.025),axm),ya=new THREE.Mesh(new THREE.BoxGeometry(.025,2.6,.025),axm);G.add(xa,ya);
+   const lh=label('H',{h:.3});lh.position.set(1.35,-.2,0);const lb=label('B',{h:.3});lb.position.set(-.2,1.4,0);G.add(lh,lb);
+   const desc=[],asc=[];for(let i=0;i<=120;i++){const H=Hm-i/120*2*Hm;desc.push(P(H,Bs*tanh((H+Hc)/w)));}for(let i=0;i<=120;i++){const H=-Hm+i/120*2*Hm;asc.push(P(H,Bs*tanh((H-Hc)/w)));}
+   const cu=new THREE.CatmullRomCurve3([...desc,...asc.slice(1)],true),tube=new THREE.Mesh(new THREE.TubeGeometry(cu,400,.035,10,true),glow(col,{emissiveIntensity:.55}));G.add(tube);
+   const shp=new THREE.Shape();desc.forEach((p,i)=>i?shp.lineTo(p.x,p.y):shp.moveTo(p.x,p.y));asc.forEach(p=>shp.lineTo(p.x,p.y));
+   const area=new THREE.Mesh(new THREE.ShapeGeometry(shp),new THREE.MeshBasicMaterial({color:0xff7a30,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));area.position.z=-.02;G.add(area);
+   const dot=new THREE.Mesh(new THREE.SphereGeometry(.09,20,14),glow(GOLD,{emissiveIntensity:1}));G.add(dot);
+   const ln=label(name,{h:.4,bg:'rgba(10,40,48,.9)'});ln.position.set(0,1.85,0);G.add(ln);
+   return {G,tube,area,dot,cu,ln};};
+  this.soft=mk(-1.55,.22,.45,0x3ddc84,'軟磁材料');this.hard=mk(1.55,1.45,.75,0xffb020,'硬磁材料');
+  this.u1=label('變壓器・馬達鐵心',{h:.32,bg:'rgba(61,139,217,.92)'});this.u1.position.set(-1.55,-1.6,0);this.u2=label('永久磁鐵・冰箱磁鐵',{h:.32,bg:'rgba(232,69,60,.92)'});this.u2.position.set(1.55,-1.6,0);g.add(this.u1,this.u2);
+  this.w1=label('窄又瘦',{h:.3,color:'#3ddc84'});this.w1.position.set(-.85,.75,0);this.w2=label('寬又胖',{h:.3,color:'#ffb020'});this.w2.position.set(2.65,1.25,0);g.add(this.w1,this.w2);
+  this.tip=label('軟、硬 ＝ 磁性容不容易改變',{h:.36,bg:'rgba(255,210,63,.95)',color:'#123a44'});this.tip.position.set(0,-2.15,0);g.add(this.tip);},
+ update(t,S){const run=(o,a,b,fa)=>{const p=seg(t,a,b);const n=o.tube.geometry.index.count;o.tube.geometry.setDrawRange(0,Math.floor(n*eio(p)/3)*3);
+   o.dot.visible=p>0;o.dot.position.copy(o.cu.getPointAt(p<1?eio(p):((t-b)*.15)%1));o.area.material.opacity=seg(t,fa,fa+1)*(.3+.1*Math.sin(t*4));o.G.visible=t>a-.4;o.ln.visible=t>a-.2;};
+  run(this.soft,S[1],S[2]+1,S[2]+.5);run(this.hard,S[4],S[5]+1,S[5]+.5);
+  this.w1.visible=t>S[2];this.w2.visible=t>S[5];this.u1.visible=t>S[3];this.u2.visible=t>S[6];this.tip.visible=t>S[7];}});
+
+// S10 磁路歐姆定律：環形線圈
+add({cam:t=>[V(Math.sin(t*.08)*1.0,1.2,9.6),V(0,.2,0)],ground:-2.3,
+ build(g){g.position.set(-2.3,.25,0);const to=toroid(1.5,.34,18);to.rotation.x=-.25;g.add(to);this.to=to;
+  this.lF=label('𝓕 推力',{h:.38,bg:'rgba(232,69,60,.92)'});this.lF.position.set(-2.1,-1.3,0);this.lR=label('𝓡 阻力',{h:.38,bg:'rgba(61,139,217,.92)'});this.lR.position.set(2.1,1.3,0);
+  this.lP=label('φ 磁通',{h:.38,bg:'rgba(10,120,140,.92)'});this.lP.position.set(-2.0,1.4,0);g.add(this.lF,this.lR,this.lP);},
+ update(t,S){const p=back(seg(t,0,.8));this.to.scale.setScalar(Math.max(p,.001));
+  const k=t>S[5]?1+.7*Math.sin((t-S[5])*1.6):1;runSparks(this.to.userData.fl,t,.1*k,t>S[1]?1:0);runSparks(this.to.userData.cur,t,.02,t>S[1]-.5?1:0);
+  this.lF.visible=t>S[2];this.lR.visible=t>S[2]+.8;this.lP.visible=t>S[2]+1.6;this.to.rotation.z=t*.08;}});
+
+// S11 回顧：8 枚硬幣
+add({cam:t=>[V(Math.sin(t*.1)*.5,.9,10.6),V(0,.3,0)],ground:-2.4,
+ build(g){const L=[['φ＝B×A','磁通量'],['F＝Km₁m₂/r²','庫侖磁力'],['H＝F/m','磁場強度'],['𝓕＝NI','磁動勢'],['H＝𝓕/ℓ','磁化力'],['μ＝B/H','導磁係數'],['𝓡＝ℓ/μA','磁阻'],['φ＝𝓕/𝓡','磁路歐姆']];
+  this.c=L.map(([f,n],i)=>{const k=coin(f,n,.78);k.position.set(-3.3+(i%4)*2.2,i<4?1.15:-.75,0);shadow(k);g.add(k);return k;});},
+ update(t,S){this.c.forEach((k,i)=>{const st=i<2?S[1]:i<4?S[1]+1.8:i<7?S[2]:S[2]+2.4;const q=back(seg(t,st+(i%2)*.45,st+(i%2)*.45+.7));k.scale.setScalar(Math.max(q,.001));
+  k.rotation.y=(1-cl(q))*PI*2+Math.sin(t*1.4+i)*.12;k.position.z=Math.sin(t*2+i)*.05;});}});
+
+// S12 參考資料（純 2D）
+add({build(){},update(){},cam:()=>[V(0,1,10),V(0,0,0)],ground:-9});
+
+// ================= 2D 疊層 =================
+const PANEL=[
+ [[3,'磁場','磁力作用得到的區域']],
+ [[1,'q ⟷ m','電荷 ⟷ 磁極'],[2,'ε ⟷ μ','介電係數 ⟷ 導磁係數'],[3,'ψ＝A×D ⟷ φ＝A×B','電通量 ⟷ 磁通量'],[4,'μ₀ ＝ 4π×10⁻⁷ H/m','真空導磁係數']],
+ [[1,'磁鐵外：N → S',''],[2,'磁鐵內：S → N','封閉曲線'],[3,'磁力線越密 → 磁性越強',''],[5,'磁極一定成對出現','無法單獨存在'],[6,'同極相斥・異極相吸','']],
+ [[0,'磁極強度 m','單位：韋伯 Wb'],[3,'φ ＝ B × A','磁通量（Wb）'],[4,'B ＝ φ ／ A','特斯拉 T ＝ Wb/m²'],[5,'1 T ＝ 10⁴ 高斯',''],[6,'斜放：只取垂直分量','']],
+ [[1,'F ＝ K·m₁m₂ ／ r²','庫侖磁力定律（N）'],[3,'K ＝ 1/(4πμ) ≈ 6.33×10⁴','N·m²/Wb²'],[5,'H ＝ F ／ m','磁場強度（N/Wb）'],[6,'磁單極尚未被發現','謹慎使用']],
+ [[2,'磁路','磁力線通行的閉合迴路'],[5,'E ⟷ 𝓕','電動勢 ⟷ 磁動勢'],[5,'I ⟷ φ','電流 ⟷ 磁通'],[5,'R ⟷ 𝓡','電阻 ⟷ 磁阻']],
+ [[1,'𝓕 ＝ N × I','磁動勢（At）'],[4,'H ＝ 𝓕 ／ ℓ','磁化力・磁場強度（At/m）'],[6,'螺線管：ℓ ＝ 管長','環形線圈：ℓ ＝ 2πr']],
+ [[2,'磁化','無磁性 → 有磁性的過程'],[4,'磁域','方向相同的小磁鐵區塊'],[5,'未磁化：方向雜亂','磁力互相抵消'],[8,'磁化：磁域轉向一致','磁力加在一起'],[9,'磁飽和','磁域全部轉好']],
+ [[1,'μ ＝ B ／ H','導磁係數（H/m）'],[2,'μ ＝ μ₀ × μᵣ','μᵣ：相對導磁係數，無單位'],[3,'鐵磁性 μᵣ ≫ 1','鈷・鐵・鎳'],[4,'順磁 ≳ 1・反磁 ≲ 1','鋁、空氣／銅、水'],[6,'磁飽和','鋼約 1.5 T']],
+ [[1,'𝓡 ＝ ℓ ／ (μA)','磁阻（At/Wb）'],[2,'ℓ ↑ → 𝓡 ↑','路越長越難走'],[3,'A ↑、μ ↑ → 𝓡 ↓','越粗、越導磁越好走'],[4,'磁力線走磁阻最小的路','']],
+ [[0,'o → a','磁化到飽和'],[2,'ob：剩磁','關電後留下的磁性'],[4,'oc：矯頑磁力','消除剩磁的反向磁場'],[6,'包圍面積：磁滯損失','變成熱']],
+ [[1,'軟磁材料','剩磁小、容易去磁（如矽鋼片）'],[2,'磁滯曲線窄','磁滯損失小'],[3,'用途：變壓器、馬達鐵心',''],[4,'硬磁材料','剩磁大、不易去磁'],[6,'用途：永久磁鐵','']],
+ [[2,'φ ＝ 𝓕 ／ 𝓡','磁路歐姆定律'],[4,'I ＝ E ／ R','電路歐姆定律'],[5,'𝓕↑ → φ↑','𝓡↑ → φ↓']],
+ [],[]];
+function bg(){const g=c.createLinearGradient(0,0,1280,720);g.addColorStop(0,'#14414c');g.addColorStop(1,'#08191f');c.fillStyle=g;c.fillRect(0,0,1280,720);
+ const v=c.createRadialGradient(380,360,50,380,360,700);v.addColorStop(0,'rgba(120,230,255,.12)');v.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=v;c.fillRect(0,0,1280,720);
+ c.fillStyle='rgba(255,255,255,.04)';for(let y=10;y<720;y+=26)for(let x=(y/26%2)*13;x<1280;x+=26){c.fillRect(x,y,2,2);}}
+function panel(p){const x0=1280-p*560;const g=c.createLinearGradient(x0,0,1280,720);g.addColorStop(0,'#e8574a');g.addColorStop(1,'#a8302a');
+ c.fillStyle=g;c.beginPath();c.moveTo(x0+90,0);c.lineTo(1280,0);c.lineTo(1280,720);c.lineTo(x0-60,720);c.fill();}
+function txt(s,x,y,size,col,w=900,al='left'){c.font=`${w} ${size}px ${F}`;c.fillStyle=col;c.textAlign=al;c.textBaseline='alphabetic';c.fillText(s,x,y);}
+function header(i,t){const a=eo(seg(t,.1,.6));c.globalAlpha=a;c.shadowColor='rgba(0,0,0,.3)';c.shadowOffsetY=4;c.shadowBlur=10;
+ txt(`6-1 磁的特性 ｜ ${String(i).padStart(2,'0')}`,812,72,22,'#ffd23f',700);txt(TITLES[i],812+(1-a)*60,132,50,'#fff');c.shadowColor='transparent';
+ c.fillStyle='#ffd23f';c.fillRect(812,148,eo(seg(t,.3,.9))*360,5);
+ if(['什麼是磁化','軟磁與硬磁'].includes(TITLES[i])){c.font=`900 20px ${F}`;const w=c.measureText('延伸補充').width+24;c.fillStyle='#ffd23f';c.beginPath();c.roundRect(1222-w,50,w,32,10);c.fill();txt('延伸補充',1222-w/2,73,20,'#123a44',900,'center');}c.globalAlpha=1;}
+function cards(i,t,S){(PANEL[i]||[]).forEach(([k,f,s],n)=>{const a=eo(seg(t,(S[k]||0)+.1+(n&&PANEL[i][n-1][0]===k?.5:0),(S[k]||0)+.6+(n&&PANEL[i][n-1][0]===k?.5:0)));if(!a)return;
+ const y=180+n*94,x=812+(1-a)*80;c.globalAlpha=a;c.shadowColor='rgba(0,0,0,.25)';c.shadowOffsetY=5;c.shadowBlur=12;c.fillStyle='rgba(255,255,255,.96)';c.beginPath();c.roundRect(x,y,410,80,14);c.fill();c.shadowColor='transparent';
+ c.fillStyle='#ffd23f';c.fillRect(x,y+12,6,56);let fs=30;c.font=`900 ${fs}px ${F}`;while(c.measureText(f).width>370){fs-=2;c.font=`900 ${fs}px ${F}`;}
+ if(s){txt(f,x+24,y+38,fs,'#123a44');txt(s,x+24,y+66,18,'#b3362c',700);}else txt(f,x+24,y+50,fs,'#123a44');c.globalAlpha=1;});}
+function subtitle(i,t,S){const L=TXT[i];if(!L)return;let j=-1;S.forEach((s,k)=>{if(t>=s-.05)j=k});if(j<0)return;const l=L[j],s=Array.isArray(l)?l[0]:l;
+ c.font=`bold 30px ${F}`;let fs=30;while(c.measureText(s).width>1150){fs-=2;c.font=`bold ${fs}px ${F}`;}const w=c.measureText(s).width+60,x=640-w/2,y=652;
+ c.fillStyle='rgba(0,0,0,.74)';c.beginPath();c.roundRect(x,y,w,50,14);c.fill();c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(s,640,y+26);}
+function opening(t){const a=eo(seg(t,.9,1.5)),b=eo(seg(t,1.2,1.8));c.shadowColor='rgba(0,0,0,.35)';c.shadowOffsetY=6;c.shadowBlur=14;c.globalAlpha=a;txt('6-1',812+(1-a)*100,150,84,'#ffd23f');
+ c.globalAlpha=b;txt('磁的特性',812+(1-b)*140,250,86,'#fff');txt('MAGNETIC PROPERTIES',816,288,22,'rgba(255,255,255,.88)',700);c.globalAlpha=1;c.shadowColor='transparent';
+ c.fillStyle='#ffd23f';c.fillRect(816,304,eo(seg(t,1.6,2.1))*360,6);}
+function reference(t){const a=eo(seg(t,.2,1));c.globalAlpha=a;panel(1);txt('參考資料',640,250,60,'#fff',900,'center');c.fillStyle='#ffd23f';c.fillRect(540,275,200,6);
+ ['莊凱喬、劉政鑫（編著）。《基本電學（上冊）》','（108 新課綱，技術型高級中等學校電機與電子群）。科友圖書。','第 6 章 電感及電磁　6-1 磁的特性'].forEach((s,k)=>txt(s,640,350+k*52,30,'#fff',700,'center'));c.globalAlpha=1;}
+
+let lastI=-1;
+function renderAt(i,t,D){const sc=SC[i],S=(typeof TIMING!=="undefined"&&TIMING[i])||[0];
+ SC.forEach((o,k)=>o.g.visible=k===i);ground.position.y=sc.ground??-1.5;ground.visible=(sc.ground??-1.5)>-8;
+ const [p,l]=sc.cam(t);cam.position.copy(p);cam.lookAt(l);sc.update(t,S,D);R.render(scene,cam);
+ c.setTransform(1.5,0,0,1.5,0,0);bg();
+ if(i===SC.length-1){reference(t);}else if(i===SC.length-2){c.setTransform(1,0,0,1,0,0);c.drawImage(R.domElement,0,0);c.setTransform(1.5,0,0,1.5,0,0);
+  const a=eo(seg(t,.1,.6));c.globalAlpha=a;txt('重點回顧',640,92,54,'#fff',900,'center');c.fillStyle='#ffd23f';c.fillRect(560,110,160*a,5);c.globalAlpha=1;}
+ else{panel(i===0?eo(seg(t,0,.8)):1);c.setTransform(1,0,0,1,0,0);c.drawImage(R.domElement,0,0);c.setTransform(1.5,0,0,1.5,0,0);
+  if(i===0)opening(t);else header(i,t);if(i===0){(PANEL[0]).forEach(()=>{});const a=eo(seg(t,S[3],S[3]+.6));if(a){c.globalAlpha=a;c.fillStyle='rgba(255,255,255,.96)';c.beginPath();c.roundRect(816,350,400,80,14);c.fill();txt('磁場',840,388,30,'#123a44');txt('磁力作用得到的區域',840,416,18,'#b3362c',700);c.globalAlpha=1;}}
+  else cards(i,t,S);}
+ subtitle(i,t,S);
+ const f=Math.max(1-seg(t,0,.3),seg(t,D-.3,D));if(f>0){c.fillStyle=`rgba(0,0,0,${f})`;c.fillRect(0,0,1280,720);}}
+Object.assign(window,{renderAt,SCENE_COUNT:SC.length,cv});
+
+// ================= 播放器 =================
+if(!location.search.includes('render')){const bar=document.getElementById('bar');let cur=0,au=null,t0=0,D=8;
+ const play=i=>{cur=i;[...bar.children].forEach((b,k)=>b.classList.toggle('on',k===i));if(au)au.pause();au=null;
+  if(i<TXT.length){au=new Audio(`audio/s${i}.mp3`);au.onloadedmetadata=()=>D=au.duration;au.play().catch(()=>{});au.onended=()=>i+1<SC.length&&play(i+1);}else{D=8;t0=performance.now();}};
+ TITLES.forEach((s,i)=>{const b=document.createElement('button');b.textContent=`${i}. ${s}`;b.onclick=()=>play(i);bar.appendChild(b);});
+ (function L(){const t=au?au.currentTime:Math.min((performance.now()-t0)/1000,D);renderAt(cur,t,au?D:8);requestAnimationFrame(L)})();
+ renderAt(0,0,10);}
+</script></body></html>
