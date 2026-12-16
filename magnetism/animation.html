@@ -176,7 +176,8 @@ add({cam:t=>[V(Math.sin(t*.08)*.6,2.2,10.4),V(0,.2,0)],ground:-2.2,
  update(t,S){const p=back(seg(t,0,.7));this.mg.scale.setScalar(Math.max(p,.001));this.lm.visible=t>.8&&t<S[2];
   grow(this.dp.userData.lines,seg(t,S[1],S[1]+2.5),.25);runSparks(this.dp.userData.sp,t,.22,t>S[1]+1?1:0);
   const n=back(seg(t,S[2],S[2]+.7));this.net.scale.setScalar(Math.max(n,.001));this.net.rotation.z=-eio(seg(t,S[6],S[6]+1.2))*.9;
-  this.lf.visible=t>S[3];}});
+  this.lf.visible=t>S[3];this.g.visible=!(S[6]&&t>S[6]+.6);},
+ draw2d(t,S){if(!S[6]||t<S[6])return;fluxTilt(t,S);}});
 
 // S4 庫侖磁力定律＋磁場強度
 add({cam:t=>[V(Math.sin(t*.08)*.8,1.8,10),V(0,.2,0)],ground:-1.3,
@@ -408,7 +409,7 @@ const PANEL=[
  [[3,'磁場','磁力作用得到的區域']],
  [[1,'q ⟷ m','電荷 ⟷ 磁極'],[2,'ε ⟷ μ','介電係數 ⟷ 導磁係數'],[3,'ψ＝A×D ⟷ φ＝A×B','電通量 ⟷ 磁通量'],[4,'μ₀ ＝ 4π×10⁻⁷ H/m','真空導磁係數']],
  [[1,'磁鐵外：N → S',''],[2,'磁鐵內：S → N','封閉曲線'],[3,'磁力線越密 → 磁性越強',''],[5,'磁極一定成對出現','無法單獨存在'],[6,'同極相斥・異極相吸','']],
- [[0,'磁極強度 m','單位：韋伯 Wb'],[3,'φ ＝ B × A','磁通量（Wb）'],[4,'B ＝ φ ／ A','特斯拉 T ＝ Wb/m²'],[5,'1 T ＝ 10⁴ 高斯',''],[6,'斜放：只取垂直分量','']],
+ [[0,'磁極強度 m','單位：韋伯 Wb'],[3,'φ ＝ B × A','磁通量（Wb）'],[4,'B ＝ φ ／ A','T ＝ Wb/m²；1 T ＝ 10⁴ 高斯'],[6,'前提：均勻、垂直穿過','否則要先拆分量'],[10,'φ ＝ B A cos θ','θ：磁力線與法線的夾角']],
  [[1,'F ＝ K·m₁m₂ ／ r²','庫侖磁力定律（N）'],[3,'K ＝ 1/(4πμ) ≈ 6.33×10⁴','N·m²/Wb²'],[5,'H ＝ F ／ m','磁場強度（N/Wb）'],[6,'磁單極尚未被發現','謹慎使用']],
  [[2,'磁路','磁力線通行的閉合迴路'],[5,'E ⟷ 𝓕','電動勢 ⟷ 磁動勢'],[5,'I ⟷ φ','電流 ⟷ 磁通'],[5,'R ⟷ 𝓡','電阻 ⟷ 磁阻']],
  [[1,'𝓕 ＝ N × I','磁動勢（At）'],[4,'H ＝ 𝓕 ／ ℓ','磁化力・磁場強度（At/m）'],[6,'螺線管：ℓ ＝ 管長','環形線圈：ℓ ＝ 2πr']],
@@ -442,6 +443,33 @@ function opening(t){const a=eo(seg(t,.9,1.5)),b=eo(seg(t,1.2,1.8));c.shadowColor
 function reference(t){const a=eo(seg(t,.2,1));c.globalAlpha=a;panel(1);txt('參考資料',640,250,60,'#fff',900,'center');c.fillStyle='#ffd23f';c.fillRect(540,275,200,6);
  ['莊凱喬、劉政鑫（編著）。《基本電學（上冊）》','（108 新課綱，技術型高級中等學校電機與電子群）。科友圖書。','第 6 章 電感及電磁　6-1 磁的特性'].forEach((s,k)=>txt(s,640,350+k*52,30,'#fff',700,'center'));c.globalAlpha=1;}
 
+// 磁通量斜放圖解（2D）
+function arr2(x1,y1,x2,y2,col,w=5,dash){c.strokeStyle=c.fillStyle=col;c.lineWidth=w;c.setLineDash(dash||[]);c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.setLineDash([]);
+ const a=Math.atan2(y2-y1,x2-x1),h=10+w*2;c.beginPath();c.moveTo(x2,y2);c.lineTo(x2-h*Math.cos(a-.45),y2-h*Math.sin(a-.45));c.lineTo(x2-h*Math.cos(a+.45),y2-h*Math.sin(a+.45));c.fill();}
+function fluxTilt(t,S){const A=eo(seg(t,S[6],S[6]+.6));c.globalAlpha=A;const cx=330,cy=390;
+ c.fillStyle='rgba(8,25,31,.55)';c.beginPath();c.roundRect(30,170,640,460,20);c.fill();
+ for(let y=200;y<=600;y+=50){c.strokeStyle='rgba(127,233,255,.45)';c.lineWidth=2;c.beginPath();c.moveTo(50,y);c.lineTo(650,y);c.stroke();const x=50+((t*90+y*3.1)%590);arr2(x-8,y,x+10,y,'rgba(255,210,63,.8)',2);}
+ txt('均勻磁場 B →',70,200,22,'#7fe9ff',800);txt('側視圖',650,200,20,'rgba(255,255,255,.7)',700,'right');
+ // θ：先 0，S[7] 傾斜到 50°，S[11] 掃過 0→90→50
+ let th=eio(seg(t,S[7],S[7]+1.5))*50;if(S[11]&&t>S[11]){const u=t-S[11];th=u<2?50-50*eio(u/2):u<5?90*eio((u-2)/3):Math.max(50,90-40*eio((u-5)/1.5));}
+ const r=th*Math.PI/180,nx=Math.cos(r),ny=-Math.sin(r),dx=Math.sin(r),dy=Math.cos(r),L=170;
+ c.strokeStyle='#ffd23f';c.lineWidth=10;c.lineCap='round';c.beginPath();c.moveTo(cx-dx*L,cy-dy*L);c.lineTo(cx+dx*L,cy+dy*L);c.stroke();c.lineCap='butt';
+ txt('網子 A',cx-dx*L-14,cy-dy*L-10,22,'#ffd23f',800,'right');
+ if(t<S[7])txt('垂直穿過：φ ＝ B A',cx+40,250,26,'#fff',900);
+ const nA=eo(seg(t,S[7]+1,S[7]+1.6));if(nA){c.globalAlpha=A*nA;arr2(cx,cy,cx+nx*190,cy+ny*190,'#7CFC9A',5);txt('法線 n',cx+nx*200+8,cy+ny*200,22,'#7CFC9A',800);
+  c.strokeStyle='#fff';c.lineWidth=2.5;c.beginPath();c.arc(cx,cy,60,-r,0);c.stroke();txt(`θ ${th.toFixed(0)}°`,cx+70*Math.cos(-r/2)+6,cy+70*Math.sin(-r/2)+8,22,'#fff',800);}
+ const bA=eo(seg(t,S[8],S[8]+.8));if(bA){c.globalAlpha=A*bA;const B=210,bc=B*Math.cos(r),bs=B*Math.sin(r);
+  arr2(cx,cy,cx+B,cy,'#fff',6);txt('B',cx+B+12,cy+8,26,'#fff',900);
+  const pA=eo(seg(t,S[8]+1,S[8]+2));c.globalAlpha=A*bA*pA;
+  const ex=cx+nx*bc,ey=cy+ny*bc,fx=cx+dx*bs,fy=cy+dy*bs;
+  c.setLineDash([6,6]);c.strokeStyle='rgba(255,255,255,.6)';c.lineWidth=2;c.beginPath();c.moveTo(ex,ey);c.lineTo(cx+B,cy);c.lineTo(fx,fy);c.stroke();c.setLineDash([]);
+  arr2(cx,cy,ex,ey,'#ff6b5e',7);txt('B cos θ',ex-14,ey+4,24,'#ff6b5e',900,'right');
+  const sA=S[9]&&t>S[9]?.35+.65*(1-eo(seg(t,S[9]+1.5,S[9]+2.5))):1;c.globalAlpha=A*bA*pA*sA;const ox=-nx*14,oy=-ny*14;arr2(cx+ox,cy+oy,fx+ox,fy+oy,'#9fd8ff',6);txt('B sin θ',fx+ox-14,fy+oy+6,24,'#9fd8ff',900,'right');
+  if(S[9]&&t>S[9]){c.globalAlpha=A*eo(seg(t,S[9],S[9]+.6));txt('B sin θ 貼著網面滑過，沒有穿過',650,612,20,'#cfd8dc',700,'right');}}
+ const fA=S[10]?eo(seg(t,S[10],S[10]+.6)):0;if(fA){c.globalAlpha=A*fA;c.fillStyle='rgba(255,255,255,.95)';c.beginPath();c.roundRect(70,530,330,72,14);c.fill();txt('φ ＝ B A cos θ',90,578,34,'#b3362c',900);
+  const v=Math.cos(r);txt(`cos θ ＝ ${v.toFixed(2)}`,420,578,26,'#fff',800);}
+ c.globalAlpha=1;}
+
 let lastI=-1;
 function renderAt(i,t,D){const sc=SC[i],S=(typeof TIMING!=="undefined"&&TIMING[i])||[0];
  SC.forEach((o,k)=>o.g.visible=k===i);ground.position.y=sc.ground??-1.5;ground.visible=(sc.ground??-1.5)>-8;
@@ -451,7 +479,7 @@ function renderAt(i,t,D){const sc=SC[i],S=(typeof TIMING!=="undefined"&&TIMING[i
   const a=eo(seg(t,.1,.6));c.globalAlpha=a;txt('重點回顧',640,92,54,'#fff',900,'center');c.fillStyle='#ffd23f';c.fillRect(560,110,160*a,5);c.globalAlpha=1;}
  else{panel(i===0?eo(seg(t,0,.8)):1);c.setTransform(1,0,0,1,0,0);c.drawImage(R.domElement,0,0);c.setTransform(1.5,0,0,1.5,0,0);
   if(i===0)opening(t);else header(i,t);if(i===0){(PANEL[0]).forEach(()=>{});const a=eo(seg(t,S[3],S[3]+.6));if(a){c.globalAlpha=a;c.fillStyle='rgba(255,255,255,.96)';c.beginPath();c.roundRect(816,350,400,80,14);c.fill();txt('磁場',840,388,30,'#123a44');txt('磁力作用得到的區域',840,416,18,'#b3362c',700);c.globalAlpha=1;}}
-  else cards(i,t,S);}
+  else cards(i,t,S);sc.draw2d&&sc.draw2d(t,S);}
  subtitle(i,t,S);
  const f=Math.max(1-seg(t,0,.3),seg(t,D-.3,D));if(f>0){c.fillStyle=`rgba(0,0,0,${f})`;c.fillRect(0,0,1280,720);}}
 Object.assign(window,{renderAt,SCENE_COUNT:SC.length,cv});
