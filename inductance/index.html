@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6-3 電感量｜互動練習</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang TC","Noto Sans TC",sans-serif;background:#f4f1ea;color:#263238}
+header{background:#1aa260;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{margin:0;font-size:22px}header a{color:#fff}
+#tabs{display:flex;gap:6px;flex-wrap:wrap}
+#tabs button{background:#ffffff33;color:#fff;font-weight:bold}#tabs button.on{background:#fff;color:#1aa260}
+main{max-width:1180px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr 380px;gap:18px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.stage{background:#fdfaf3;border-radius:14px;box-shadow:0 2px 10px #0001;overflow:hidden}
+canvas{width:100%;display:block;touch-action:none}
+.panel{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px #0001}
+.panel h2{margin:0 0 6px;color:#1aa260}
+.analogy{background:#fff8e1;border-left:5px solid #ffb300;padding:10px 12px;border-radius:6px;margin:12px 0}
+.task{background:#e8f5e9;border-left:5px solid #1aa260;padding:10px 12px;border-radius:6px;margin:12px 0}
+.ext{display:inline-block;background:#ffd23f;color:#123a44;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:bold;margin-left:6px}
+.ok{color:#2e7d32}.no{color:#c62828}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:#eceff1;margin:3px}
+button.pri{background:#1aa260;color:#fff}button.sel{background:#1aa260;color:#fff}
+label{display:block;margin:10px 0 2px;font-weight:bold}input[type=range]{width:100%}input[type=text]{font:inherit;padding:6px 10px;border:1px solid #b0bec5;border-radius:8px}
+.formula{font-size:20px;text-align:center;background:#f5f5f5;border-radius:8px;padding:8px;margin:10px 0;line-height:1.7}
+.q{font-size:19px;line-height:1.7;background:#fafafa;border-radius:10px;padding:14px;margin:10px 0}
+.sol{background:#f1f8e9;border-radius:8px;padding:10px;margin-top:8px;line-height:1.8}
+.score{font-size:20px;font-weight:bold;color:#1aa260}
+small{color:#78909c}
+</style></head><body>
+<header><h1>🌀 6-3 電感量</h1>
+<div id="tabs"></div><div><a href="animation.html">▶ 動畫</a>　<a href="../index.html">首頁</a></div></header>
+<main><div class="stage"><canvas id="cv" width="800" height="560"></canvas></div><div class="panel" id="panel"></div></main>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=800,H=560,$=id=>document.getElementById(id);
+const MU0=4*Math.PI*1e-7;
+function txt(s,x,y,size=20,color='#263238',align='center'){ctx.fillStyle=color;ctx.font=`bold ${size}px "PingFang TC",sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function sup(n){ return String(n).split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)]||(c==='-'?'⁻':c)).join(''); }
+function sci(v,d=3){ if(v===0) return '0'; const e=Math.floor(Math.log10(Math.abs(v))); if(e>=-2&&e<5) return (+v.toPrecision(d)).toString(); const m=+(v/10**e).toPrecision(d); return `${m}×10${sup(e)}`; }
+function pos(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]; }
+function arrow(x1,y1,x2,y2,col,w=3){ctx.strokeStyle=ctx.fillStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();const a=Math.atan2(y2-y1,x2-x1),h=8+w*2;ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-h*Math.cos(a-.4),y2-h*Math.sin(a-.4));ctx.lineTo(x2-h*Math.cos(a+.4),y2-h*Math.sin(a+.4));ctx.fill();}
+function magnetBar(cx,cy,len,h,flip=false){const L=flip?['N','#e8453c']:['S','#3d8bd9'],R=flip?['S','#3d8bd9']:['N','#e8453c'];
+ ctx.fillStyle=L[1];ctx.fillRect(cx-len/2,cy-h/2,len/2,h);ctx.fillStyle=R[1];ctx.fillRect(cx,cy-h/2,len/2,h);txt(L[0],cx-len/4,cy,h*.55,'#fff');txt(R[0],cx+len/4,cy,h*.55,'#fff');}
+let draw=()=>{}, onDown=null, onMove=null, onUp=null, mouse=null;
+cv.addEventListener('pointerdown',e=>onDown&&onDown(...pos(e)));
+cv.addEventListener('pointermove',e=>{ mouse=pos(e); onMove&&onMove(...mouse); });
+cv.addEventListener('pointerleave',()=>mouse=null);
+window.addEventListener('pointerup',()=>onUp&&onUp());
+
+
+const C1='#d9822b',C2='#2fa7a0';
+const rng=(id,name,min,max,step,val,unit)=>`<label>${name}：<span id="${id}v"></span> ${unit}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}">`;
+const val=id=>+$(id).value, setv=o=>Object.entries(o).forEach(([k,v])=>$(k).value=v);
+const f3=v=>sci(+v.toPrecision(3));
+function coilH(x,y,len,col,n=5){const r=len/n/2;ctx.strokeStyle=col;ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x,y);for(let i=0;i<n;i++)ctx.ellipse(x+r+i*2*r,y,r,r*1.4,0,Math.PI,2*Math.PI);ctx.stroke();}
+function coilV(x,y,len,col,n=5){const r=len/n/2;ctx.strokeStyle=col;ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x,y);for(let i=0;i<n;i++)ctx.ellipse(x,y+r+i*2*r,r*1.4,r,0,-Math.PI/2,Math.PI/2);ctx.stroke();}
+function line(...p){ctx.strokeStyle='#37474f';ctx.lineWidth=4;ctx.beginPath();p.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();}
+function disc(x,y,r,col,st){ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();if(st){ctx.strokeStyle=st;ctx.lineWidth=3;ctx.stroke();}}
+function pill(s,x,y,col,size=22){ctx.font=`bold ${size}px "PingFang TC",sans-serif`;const w=ctx.measureText(s).width+28;ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x-w/2,y-size*.85,w,size*1.7,10);ctx.fill();txt(s,x,y,size,'#fff');}
+
+const MODES=[
+// ---------- 1 線圈工坊 ----------
+{name:'① 線圈工坊', init(){
+  $('panel').innerHTML=`<h2>線圈工坊 L ＝ μAN²／ℓ</h2>
+  <div class="analogy">🏭 線圈是<b>磁通製造機</b>，本領（電感量）只看長相：匝數、截面積、長度、鐵心。</div>
+  ${rng('N','匝數 N',100,900,50,300,'匝')}${rng('A','截面積 A',1,20,1,5,'cm²')}${rng('l','磁路長度 ℓ',5,50,5,20,'cm')}
+  <label>鐵心材料</label><button class="mt" data-u="1">空氣 μᵣ≈1</button><button class="mt" data-u="600">鎳 600</button><button class="mt" data-u="5000">鐵 5000</button>
+  <div class="formula" id="out"></div>
+  <div class="task">🎯 任務（範例 6-11）：按「記住現在的 L」，再<b>只改匝數</b>，讓自感量變成 <b>9 倍</b>。<br><button id="base" class="pri">記住現在的 L</button><div id="fb"></div></div>
+  <small>μᵣ 取自課本表 6-2；假設磁通都在同一種材料的磁路裡、鐵心未飽和。</small>`;
+  let u=1,base=null;const mt=[...document.querySelectorAll('.mt')];const pick=b=>{u=+b.dataset.u;mt.forEach(x=>x.classList.toggle('sel',x===b));};mt.forEach(b=>b.onclick=()=>pick(b));pick(mt[2]);
+  const L=()=>MU0*u*val('A')*1e-4*val('N')**2/(val('l')*1e-2);
+  $('base').onclick=()=>{base={N:val('N'),A:val('A'),l:val('l'),u,L:L()};};
+  draw=T=>{const N=val('N'),A=val('A'),l=val('l'),v=L();['N','A','l'].forEach(k=>$(k+'v').textContent=val(k));
+   $('out').innerHTML=`L ＝ <b>${v<1e-3?f3(v*1e6)+' μH':v<1?f3(v*1e3)+' mH':f3(v)+' H'}</b>`;
+   const len=120+l*9,r=28+Math.sqrt(A)*17,x0=400-len/2,y=230;ctx.fillStyle=u===1?'#e1f5fe':u===600?'#b0a990':'#8d99a3';ctx.beginPath();ctx.roundRect(x0-15,y-r,len+30,2*r,12);ctx.fill();txt(u===1?'空氣':u===600?'鎳':'鐵',400,y,24,u===1?'#0277bd':'#fff');
+   const n=N/50;ctx.strokeStyle=C1;ctx.lineWidth=Math.min(6,len/n*.5);for(let i=0;i<n;i++){const x=x0+len*(i+.5)/n;ctx.beginPath();ctx.ellipse(x,y,Math.min(9,len/n*.6),r+7,0,-Math.PI/2,Math.PI/2);ctx.stroke();}
+   for(let i=0;i<8;i++)arrow(x0-10+((T*60+i*len/8)%len),y+r*.55,x0+4+((T*60+i*len/8)%len),y+r*.55,'#1e88e5',2);
+   arrow(400,y-r-34,x0,y-r-34,'#455a64',2);arrow(400,y-r-34,x0+len,y-r-34,'#455a64',2);txt(`ℓ ＝ ${l} cm`,400,y-r-52,20);txt(`N ＝ ${N} 匝（圖中 1 圈代表 50 匝）　A ＝ ${A} cm²`,400,y+r+40,18,'#455a64');
+   if(base){const k=v/base.L;txt('現在的 L 是記住時的',250,455,22,'#455a64');txt(`${f3(k)} 倍`,440,455,34,'#c62828');ctx.fillStyle='#e0e0e0';ctx.fillRect(100,490,600,26);ctx.fillStyle='#1aa260';ctx.fillRect(100,490,Math.min(1,k/9)*600,26);txt('1',100+600/9,532,16);txt('4',100+2400/9,532,16);txt('9 倍',700,532,16);
+    const same=base.A===val('A')&&base.l===val('l')&&base.u===u;$('fb').innerHTML=Math.abs(k-9)<.05?(same?`<p class="ok">✔ 成功！匝數 ${base.N} → ${N}（3 倍），3² ＝ 9 倍。</p>`:'<p class="no">是 9 倍沒錯，但還改了別的條件，試試只改匝數。</p>'):base.N>300?'<p>起始匝數太多，拉桿不夠用；先把 N 調到 300 以下再記住一次。</p>':'<p>L 和匝數的<b>平方</b>成正比，要變 9 倍……匝數要幾倍？</p>';}
+   else txt('按右邊「記住現在的 L」開始任務',400,480,20,'#90a4ae');};
+}},
+// ---------- 2 變壓器 ----------
+{name:'② 互感傳球', init(){
+  $('panel').innerHTML=`<h2>互感與耦合係數</h2><div class="analogy">⚾ 一次側丟出磁通 φ₁，二次側接到 φ₁₂；<b>K 就是接球率</b>，漏接的是漏磁通 φ₁₁。</div>
+  ${rng('n1','一次側匝數 N₁',100,1000,100,100,'匝')}${rng('n2','二次側匝數 N₂',100,1000,100,300,'匝')}${rng('i1','一次側電流 I₁',1,10,1,5,'A')}${rng('p1','一次側磁通 φ₁',1,10,1,4,'×10⁻³ Wb')}${rng('k','耦合係數 K',0,1,.05,.5,'')}
+  <div class="formula" id="out" style="font-size:16px;text-align:left"></div>
+  <button id="ex">載入範例 6-13</button>
+  <div class="task">🎯 任務（立即練習 6-13）：設定 N₁＝500、I₁＝2 A、φ₁＝4×10⁻³ Wb、N₂＝1000，並調整 K 讓 <b>φ₁₂＝3×10⁻³ Wb</b>。<div id="fb"></div></div>
+  <small>φ₁ 可獨立調整，代表換用不同磁阻的鐵心。</small>`;
+  $('ex').onclick=()=>setv({n1:100,n2:300,i1:5,p1:4,k:.5});
+  draw=T=>{const [n1,n2,i1,p1,k]=['n1','n2','i1','p1','k'].map(q=>{$(q+'v').textContent=val(q);return val(q);});const p12=p1*k,L1=n1*p1*1e-3/i1,Mm=n2*p12*1e-3/i1,L2=L1*(n2/n1)**2;
+   $('out').innerHTML=`φ₁₂ ＝ Kφ₁ ＝ <b>${f3(p12)}×10⁻³ Wb</b><br>φ₁₁ ＝ φ₁ − φ₁₂ ＝ <b>${f3(p1-p12)}×10⁻³ Wb</b><br>L₁ ＝ N₁φ₁／I₁ ＝ <b>${f3(L1)} H</b><br>L₂ ＝ L₁(N₂／N₁)² ＝ <b>${f3(L2)} H</b><br>M ＝ N₂φ₁₂／I₁ ＝ <b>${f3(Mm)} H</b><br>驗算 K√(L₁L₂) ＝ <b>${f3(k*Math.sqrt(L1*L2))} H</b>`;
+   ctx.fillStyle='#b0bec5';ctx.fillRect(200,110,400,320);ctx.fillStyle='#fdfaf3';ctx.fillRect(280,190,240,160);
+   const w=(x,n,col)=>{const c=n/100+2;for(let i=0;i<c;i++){const y=195+150*(i+.5)/c;ctx.strokeStyle=col;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(x-52,y+5);ctx.lineTo(x+52,y-5);ctx.stroke();}};w(240,n1,C1);w(560,n2,C2);
+   const P=[[240,390],[240,150],[560,150],[560,390]],seg=[240,320,240,320],tot=1120;const at=d=>{d%=tot;for(let i=0;i<4;i++){if(d<seg[i]){const a=P[i],b=P[(i+1)%4],u=d/seg[i];return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u];}d-=seg[i];}};
+   const nb=Math.round(p12*4);for(let i=0;i<nb;i++){const [x,y]=at(T*110+i*tot/nb);disc(x,y,7,'#e53935');}
+   const nl=Math.round((p1-p12)*2);ctx.strokeStyle='#90a4ae';ctx.lineWidth=2;if(nl){ctx.beginPath();ctx.ellipse(170,270,70,130,0,0,7);ctx.stroke();}for(let i=0;i<nl;i++){const a=T*1.1+i*2*Math.PI/nl;disc(170+70*Math.cos(a),270+130*Math.sin(a),6,'#90a4ae');}
+   txt('φ₁₂',400,90,26,'#e53935');txt('漏磁通 φ₁₁',110,120,20,'#607d8b');txt(`N₁ ＝ ${n1}`,240,460,22,C1);txt(`N₂ ＝ ${n2}`,560,460,22,C2);txt(`I₁ ＝ ${i1} A`,240,490,18,'#455a64');
+   txt(k===1?'K ＝ 1：全部接到（理想情況）':k===0?'K ＝ 0：完全沒接到，沒有互感':`每 10 份磁通接到 ${f3(k*10)} 份`,400,530,22,'#1aa260');
+   const ok=n1===500&&n2===1000&&i1===2&&p1===4&&Math.abs(k-.75)<.01;$('fb').innerHTML=ok?'<p class="ok">✔ 完成！L₁ ＝ 1 H、K ＝ 0.75、M ＝ 1.5 H。</p>':'';};
+}},
+// ---------- 3 圓點判斷台 ----------
+{name:'③ 圓點判斷台', init(){
+  $('panel').innerHTML=`<h2>圓點判斷台</h2><div class="analogy">🚗 <b>互助</b>＝同方向推車；<b>互消</b>＝兩人對著推。電流都從有點端進（或都從沒點端進）就是互助。</div>
+  <button class="md" data-m="s">串聯</button><button class="md" data-m="p">並聯</button><button class="md" data-m="t">三個串聯</button>
+  <p>🖱️ 點一下線圈，圓點就會換邊。</p><div id="ctl"></div><div class="formula" id="out" style="font-size:17px"></div>
+  <div class="task">🎯 任務：<span id="tk"></span><div id="fb"></div></div>`;
+  let md='s',d=[0,0,0],set=0;const SETS=[{L:[3,5,7],M:[2,1,3],u:'H',n:'範例 6-16'},{L:[5,5,5],M:[1.5,1.5,1.5],u:'mH',n:'立即練習 6-16'}];
+  const mk=m=>{md=m;document.querySelectorAll('.md').forEach(b=>b.classList.toggle('sel',b.dataset.m===m));
+   if(m==='t'){d=[0,1,1];set=0;$('ctl').innerHTML=SETS.map((q,i)=>`<button class="st">${q.n}</button>`).join('');[...document.querySelectorAll('.st')].forEach((b,i)=>b.onclick=()=>{set=i;d=i?[0,0,1]:[0,1,1];});$('tk').innerHTML='在範例 6-16 中翻轉圓點，讓總電感量變成<b>最大</b>。';}
+   else{d=[0,0,0];const v=m==='s'?[4,6,2]:[8,5,2];$('ctl').innerHTML=rng('a','L₁',1,20,1,v[0],'H')+rng('b','L₂',1,20,1,v[1],'H')+rng('m','互感 M',0,19,.5,v[2],'H');$('tk').innerHTML=m==='s'?'（立即練習 6-15）L₁＝4、L₂＝6、M＝2，讓圓點方向<b>不同</b>，總電感量是多少？':'（立即練習 6-18）L₁＝10、L₂＝4、M＝2，<b>互消</b>，總電感量是多少？';}};
+  document.querySelectorAll('.md').forEach(b=>b.onclick=()=>mk(b.dataset.m));mk('s');
+  const hit=(x,y)=>md==='t'?[0,1,2].find(i=>Math.abs(x-(190+i*210))<85&&Math.abs(y-250)<70):md==='s'?[0,1].find(i=>Math.abs(x-(270+i*260))<95&&Math.abs(y-230)<70):[0,1].find(i=>Math.abs(x-(360+i*200))<60&&Math.abs(y-250)<90);
+  onDown=(x,y)=>{const i=hit(x,y);if(i!==undefined)d[i]^=1;};onMove=(x,y)=>cv.style.cursor=hit(x,y)!==undefined?'pointer':'default';
+  const arcM=(x1,x2,y,s,ok,up=1)=>{ctx.strokeStyle='#e57373';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x1,y);ctx.quadraticCurveTo((x1+x2)/2,y-up*90,x2,y);ctx.stroke();pill(s,(x1+x2)/2,y-up*46,ok?'#1aa260':'#e53935',18);};
+  const flux=(x,dir,y)=>arrow(x-55*dir,y,x+55*dir,y,dir>0?'#1e88e5':'#e53935',6);
+  draw=T=>{$('fb').innerHTML='';
+   if(md==='t'){const q=SETS[set],y=250,X=[190,400,610];line([60,y],[740,y]);X.forEach((x,i)=>{ctx.fillStyle='#fdfaf3';ctx.fillRect(x-70,y-6,140,12);coilH(x-70,y,140,['#d9822b','#2fa7a0','#8e24aa'][i]);disc(x+(d[i]?82:-82),y-22,9,'#212121');txt(`L${'₁₂₃'[i]}＝${q.L[i]}${q.u}`,x,y+34,20);flux(x,d[i]?-1:1,y+68);});[60,740].forEach(x=>disc(x,y,8,'#fff','#37474f'));
+    const pr=[[0,1],[1,2],[0,2]],s=pr.map(([a,b])=>d[a]===d[b]?1:-1);arcM(190,390,y-40,`${s[0]>0?'助 ＋':'消 −'}2×${q.M[0]}`,s[0]>0);arcM(410,610,y-40,`${s[1]>0?'助 ＋':'消 −'}2×${q.M[1]}`,s[1]>0);arcM(190,610,y+95,`${s[2]>0?'助 ＋':'消 −'}2×${q.M[2]}`,s[2]>0,-1);
+    const LT=q.L.reduce((a,b)=>a+b)+2*q.M.reduce((a,m,i)=>a+m*s[i],0);txt('藍、紅箭頭＝各線圈磁通方向',400,440,18,'#78909c');txt(`L_T ＝ ${LT} ${q.u}`.replace('L_T','總電感量'),400,490,34,'#c62828');
+    $('out').innerHTML=`${q.L.join('＋')}${q.M.map((m,i)=>`${s[i]>0?'＋':'−'}(2×${m})`).join('')} ＝ <b>${LT} ${q.u}</b>`;
+    if(set===0&&s.every(v=>v>0))$('fb').innerHTML='<p class="ok">✔ 三組都互助，27 H 是最大值！</p>';return;}
+   const a=val('a'),b=val('b');let mm=val('m');const lim=Math.floor(Math.sqrt(a*b)*.95*2)/2;if(mm>lim){mm=lim;$('m').value=lim;}$('av').textContent=a;$('bv').textContent=b;$('mv').textContent=mm;const aid=d[0]===d[1],col=aid?'#1aa260':'#e53935';let LT;
+   if(md==='s'){LT=a+b+(aid?2:-2)*mm;const y=230;line([90,y],[710,y]);[270,530].forEach((x,i)=>{ctx.fillStyle='#fdfaf3';ctx.fillRect(x-80,y-6,160,12);coilH(x-80,y,160,i?C2:C1);disc(x+(d[i]?94:-94),y-24,10,'#212121');txt(`L${'₁₂'[i]} ＝ ${i?b:a} H`,x,y+36,22);flux(x,d[i]?-1:1,y+75);});[90,710].forEach(x=>disc(x,y,8,'#fff','#37474f'));for(let i=0;i<8;i++)disc(90+(T*70+i*77.5)%620,y,4,'#ffb300');arcM(270,530,y-45,`M ＝ ${mm} H`,aid);
+    $('out').innerHTML=`L₁＋L₂${aid?'＋':'−'}2M ＝ ${a}＋${b}${aid?'＋':'−'}${2*mm} ＝ <b>${f3(LT)} H</b>`;if(a===4&&b===6&&mm===2&&!aid)$('fb').innerHTML='<p class="ok">✔ 互消：4 ＋ 6 − 4 ＝ 6 H。</p>';}
+   else{const den=a+b+(aid?-2:2)*mm;LT=(a*b-mm*mm)/den;const y1=130,y2=370;line([200,y1],[560,y1],[560,190]);line([360,y1],[360,190]);line([200,y2],[560,y2],[560,310]);line([360,y2],[360,310]);
+    if(aid){ctx.fillStyle='#f8bbd0aa';ctx.beginPath();ctx.ellipse(488,d[0]?336:166,130,24,0,0,7);ctx.fill();}else{ctx.save();ctx.translate(488,251);ctx.rotate((d[0]?-1:1)*.7);ctx.fillStyle='#f8bbd0aa';ctx.beginPath();ctx.ellipse(0,0,150,24,0,0,7);ctx.fill();ctx.restore();}
+    [360,560].forEach((x,i)=>{coilV(x,190,120,i?C2:C1);disc(x+28,d[i]?336:166,10,'#212121');txt(`L${'₁₂'[i]}＝${i?b:a}H`,x+(i?85:-65),250,20);});[y1,y2].forEach(y=>disc(200,y,8,'#fff','#37474f'));txt(`M ＝ ${mm} H`,460,95,20,'#e57373');
+    $('out').innerHTML=`(L₁L₂ − M²) ／ (L₁＋L₂${aid?'−':'＋'}2M)<br>＝ ${f3(a*b-mm*mm)} ／ ${f3(den)} ＝ <b>${f3(LT)} H</b>`;if(a===10&&b===4&&mm===2&&!aid)$('fb').innerHTML='<p class="ok">✔ 互消：(40 − 4) ／ (14 ＋ 4) ＝ 2 H。</p>';}
+   pill(aid?'互助：磁通相加':'互消：磁通抵消',400,440,col,24);txt(`總電感量 ＝ ${f3(LT)} H`,400,500,32,'#c62828');};
+}},
+// ---------- 4 儲能 ----------
+{name:'④ 磁場存錢筒', init(){
+  $('panel').innerHTML=`<h2>電感器儲能 W ＝ ½LI²</h2><div class="analogy">🐷 電流建立磁場，就像把能量存進<b>磁場存錢筒</b>；Nφ–I 圖的<b>三角形面積</b>就是存款。</div>
+  <button class="md" data-m="1">一個電感器</button><button class="md" data-m="2">兩個有互感</button><div id="ctl"></div><div class="formula" id="out" style="font-size:17px"></div>
+  <div class="task">🎯 任務：<span id="tk"></span><div id="fb"></div></div>`;
+  let md='1',aid=1;const mk=m=>{md=m;document.querySelectorAll('.md').forEach(b=>b.classList.toggle('sel',b.dataset.m===m));$('ctl').innerHTML=rng('a','L'+(m==='2'?'₁':''),1,10,1,5,'H')+rng('i',m==='2'?'I₁':'I',0,6,.5,2,'A')+(m==='2'?rng('b','L₂',1,10,1,5,'H')+rng('j','I₂',0,6,.5,2,'A')+rng('m','互感 M',0,9.5,.5,2,'H')+'<button id="sg">切換互助／互消</button>':'');
+   if(m==='2')$('sg').onclick=()=>aid^=1;$('tk').innerHTML=m==='1'?'（立即練習 6-19）把 L 調成 8 H，電流多少時可存 <b>64 J</b>？':'其他不變，互助和互消的總能量<b>相差多少</b>？（提示：2MI₁I₂）';};
+  document.querySelectorAll('.md').forEach(b=>b.onclick=()=>mk(b.dataset.m));mk('1');
+  draw=T=>{const L=val('a'),I=val('i');$('av').textContent=L;$('iv').textContent=I;$('fb').innerHTML='';const W1=.5*L*I*I;
+   if(md==='1'){const ox=130,oy=480,sx=95,sy=6.2;arrow(ox-20,oy,740,oy,'#37474f',3);arrow(ox,oy+20,ox,60,'#37474f',3);txt('I（A）',745,oy-24,20);txt('磁通鏈 Nφ（Wb·t）',ox+20,45,20);for(let k=1;k<=6;k++){txt(k,ox+k*sx,oy+22,16,'#78909c');}for(let k=10;k<=60;k+=10)txt(k,ox-24,oy-k*sy,16,'#78909c');
+    const x=ox+I*sx,y=oy-L*I*sy;ctx.fillStyle='#ffd54f';ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(x,y);ctx.lineTo(x,oy);ctx.fill();ctx.strokeStyle='#b0bec5';ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox+6*sx,oy-L*6*sy);ctx.stroke();ctx.setLineDash([]);ctx.strokeStyle='#1e88e5';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(x,y);ctx.stroke();disc(x,y,8,'#e53935');if(I>=1)txt(`W ＝ ${f3(W1)} J`,Math.max(ox+90,ox+I*sx*.66),oy-Math.max(22,L*I*sy*.24),24,'#5d4037');txt('斜率 ＝ L',640,75,20,'#1e88e5');
+    $('out').innerHTML=`W ＝ ½ × ${L} × ${I}² ＝ <b>${f3(W1)} J</b>`;if(L===8&&I===4)$('fb').innerHTML='<p class="ok">✔ I ＝ √(2 × 64 ／ 8) ＝ 4 A。</p>';}
+   else{const L2=val('b'),J=val('j');let m=val('m');const lim=Math.floor(Math.sqrt(L*L2)*.95*2)/2;if(m>lim){m=lim;$('m').value=lim;}$('bv').textContent=L2;$('jv').textContent=J;$('mv').textContent=m;const W2=.5*L2*J*J,Wm=m*I*J,W=W1+W2+(aid?1:-1)*Wm,mx=Math.max(W1+W2+Wm,1),y0=430,h=300;
+    const bar=(x,v,col,s,b=0)=>{const H1=v/mx*h;ctx.fillStyle=col;ctx.fillRect(x-50,y0-b/mx*h-H1,100,H1);txt(s,x,y0+26,19);txt(f3(v)+' J',x,y0-b/mx*h-H1-18,20,col);};line([80,y0],[730,y0]);bar(160,W1,C1,'½L₁I₁²');bar(310,W2,C2,'½L₂I₂²');bar(460,Wm,aid?'#1aa260':'#e53935',aid?'＋MI₁I₂':'−MI₁I₂');bar(640,W,'#5e35b1','總能量 W');pill(aid?'互助：總能量增加':'互消：總能量減少',400,510,aid?'#1aa260':'#e53935',24);
+    $('out').innerHTML=`W ＝ ${f3(W1)} ＋ ${f3(W2)} ${aid?'＋':'−'} ${f3(Wm)} ＝ <b>${f3(W)} J</b>`;$('fb').innerHTML=`<small>互助 ${f3(W1+W2+Wm)} J、互消 ${f3(W1+W2-Wm)} J，相差 ${f3(2*Wm)} J</small>`;}};
+}},
+// ---------- 5 計算闖關 ----------
+{name:'⑤ 計算闖關', init(){
+  const Rn=(a,b,s=1)=>Math.round((a+Math.random()*(b-a))/s)*s, one=a=>a[Math.floor(Math.random()*a.length)];
+  const FIX=[
+    {q:'【立即練習 6-10(1)】螺線管線圈 500 匝，通過 5 A 電流時，自感量為 10 亨利，產生多少韋伯的磁通量？',a:.1,u:'Wb',s:'φ ＝ L I ／ N ＝ 10 × 5 ／ 500 ＝ 0.1 Wb'},
+    {q:'【立即練習 6-10(2)】自感量 4 亨利的線圈，匝數 10 匝，通上 5 A 電流，產生多少韋伯的磁通量？',a:2,u:'Wb',s:'φ ＝ L I ／ N ＝ 4 × 5 ／ 10 ＝ 2 Wb'},
+    {q:'【立即練習 6-11】線圈 1000 匝時自感量為 1 H。只改變匝數，要將自感量改為 4 H，線圈的匝數要改為多少匝？',a:2000,u:'匝',s:'L 與 N² 成正比：N₂ ＝ 1000 × √(4 ／ 1) ＝ 2000 匝'},
+    {q:'【立即練習 6-12】L₁ ＝ 12 H、L₂ ＝ 3 H，耦合係數 0.9，互感為多少 H？',a:5.4,u:'H',s:'M ＝ K√(L₁L₂) ＝ 0.9 × √36 ＝ 5.4 H'},
+    {q:'【立即練習 6-13(1)】A 線圈 500 匝，通過 2 A，產生 4×10⁻³ Wb，其中 3×10⁻³ Wb 傳到 1000 匝的 B 線圈。A 線圈自感量為多少 H？',a:1,u:'H',s:'L_A ＝ 500 × 4×10⁻³ ／ 2 ＝ 1 H'},
+    {q:'【立即練習 6-13(2)】承上題，耦合係數為多少？',a:.75,u:'',s:'K ＝ φ₁₂ ／ φ₁ ＝ 3×10⁻³ ／ 4×10⁻³ ＝ 0.75'},
+    {q:'【立即練習 6-13(3)】承上題，B 線圈互感量為多少 H？',a:1.5,u:'H',s:'M ＝ N₂φ₁₂ ／ I₁ ＝ 1000 × 3×10⁻³ ／ 2 ＝ 1.5 H'},
+    {q:'【立即練習 6-14】4 H、7 H 與未知電感器串聯（無互感），等效電感量為 20 H，未知電感器為多少 H？',a:9,u:'H',s:'L ＝ 20 − 4 − 7 ＝ 9 H'},
+    {q:'【立即練習 6-15】L₁ ＝ 4 H、L₂ ＝ 6 H 串聯，M ＝ 2 H，兩電感器的極性標記方向不同，總電感量為多少 H？',a:6,u:'H',s:'串聯互消：4 ＋ 6 − 2×2 ＝ 6 H'},
+    {q:'【立即練習 6-16】L₁ ＝ L₂ ＝ L₃ ＝ 5 mH 串聯，M₁₂ ＝ M₂₃ ＝ M₃₁ ＝ 1.5 mH；L₁、L₂ 的圓點在左端，L₃ 的圓點在右端。總電感量為多少 mH？',a:12,u:'mH',s:'M₁₂ 互助，M₂₃、M₃₁ 互消：15 ＋ 3 − 3 − 3 ＝ 12 mH'},
+    {q:'【立即練習 6-17】4 H、12 H、6 H 三個電感器並聯（無互感），總電感量為多少 H？',a:2,u:'H',s:'1／L ＝ 1／4 ＋ 1／12 ＋ 1／6 ＝ 1／2，L ＝ 2 H'},
+    {q:'【立即練習 6-18】L₁ ＝ 10 H、L₂ ＝ 4 H 並聯，互感 2 H 互消，總電感量為多少 H？',a:2,u:'H',s:'(10×4 − 2²) ／ (10 ＋ 4 ＋ 2×2) ＝ 36 ／ 18 ＝ 2 H'},
+    {q:'【立即練習 6-19】自感量 8 亨利的電感器，通上多少安培電流後，可儲存 64 焦耳的能量？',a:4,u:'A',s:'I ＝ √(2W ／ L) ＝ √(128 ／ 8) ＝ 4 A'}];
+  const GEN=[
+    ()=>{const N=Rn(100,1000,100),I=Rn(1,10),p=Rn(1,9);const L=N*p*1e-3/I;return{q:`${N} 匝線圈通過 ${I} A，產生 ${p}×10⁻³ Wb 磁通量，自感量為多少 H？`,a:L,u:'H',s:`L ＝ Nφ ／ I ＝ ${N} × ${p}×10⁻³ ／ ${I} ＝ ${sci(L)} H`};},
+    ()=>{const N=Rn(100,1000,100),k=one([2,3,4,5]),L=Rn(1,5);return{q:`${N} 匝線圈自感量為 ${L} H，只改變匝數，要讓自感量變成 ${L*k*k} H，匝數應改為多少？`,a:N*k,u:'匝',s:`N₂ ＝ ${N} × √(${L*k*k} ／ ${L}) ＝ ${N*k} 匝`};},
+    ()=>{const [a,b]=one([[4,9],[2,8],[27,3],[12,3],[16,4],[5,20]]),k=Rn(1,9)/10,r=Math.sqrt(a*b);return{q:`L₁ ＝ ${a} H、L₂ ＝ ${b} H，耦合係數 ${k}，互感為多少 H？`,a:k*r,u:'H',s:`M ＝ ${k} × √(${a}×${b}) ＝ ${sci(k*r)} H`};},
+    ()=>{const [a,b]=one([[4,9],[2,8],[27,3],[12,3],[16,4]]),k=Rn(1,9)/10,m=+(k*Math.sqrt(a*b)).toFixed(2);return{q:`L₁ ＝ ${a} H、L₂ ＝ ${b} H，互感 ${m} H，耦合係數為多少？`,a:k,u:'',s:`K ＝ M ／ √(L₁L₂) ＝ ${m} ／ ${Math.sqrt(a*b)} ＝ ${k}`};},
+    ()=>{const a=Rn(4,15),b=Rn(4,15),m=Rn(1,3),h=Math.random()<.5;return{q:`${a} H 與 ${b} H 串聯，互感 ${m} H，${h?'互助':'互消'}，總電感量為多少 H？`,a:a+b+(h?2:-2)*m,u:'H',s:`${a} ＋ ${b} ${h?'＋':'−'} 2×${m} ＝ ${a+b+(h?2:-2)*m} H`};},
+    ()=>{const a=Rn(4,15),b=Rn(4,15),m=Rn(1,3),h=Math.random()<.5,v=(a*b-m*m)/(a+b+(h?-2:2)*m);return{q:`${a} H 與 ${b} H 並聯，互感 ${m} H，${h?'互助':'互消'}，總電感量為多少 H？`,a:v,u:'H',s:`(${a}×${b} − ${m}²) ／ (${a} ＋ ${b} ${h?'−':'＋'} 2×${m}) ＝ ${sci(v)} H`};},
+    ()=>{const [a,b]=one([[6,3],[12,4],[10,10],[12,6],[20,5]]);return{q:`${a} H 與 ${b} H 並聯（無互感），總電感量為多少 H？`,a:a*b/(a+b),u:'H',s:`${a}×${b} ／ (${a}＋${b}) ＝ ${a*b/(a+b)} H`};},
+    ()=>{const L=Rn(1,10),I=Rn(1,10);return{q:`${L} H 電感器通過 ${I} A，儲存能量為多少 J？`,a:.5*L*I*I,u:'J',s:`W ＝ ½ × ${L} × ${I}² ＝ ${.5*L*I*I} J`};},
+    ()=>{const a=Rn(4,10),b=Rn(4,10),m=Rn(1,3),i=Rn(1,4),j=Rn(1,4),h=Math.random()<.5,v=.5*a*i*i+.5*b*j*j+(h?1:-1)*m*i*j;return{q:`L₁ ＝ ${a} H（I₁ ＝ ${i} A）、L₂ ＝ ${b} H（I₂ ＝ ${j} A），互感 ${m} H ${h?'互助':'互消'}，總儲存能量為多少 J？`,a:v,u:'J',s:`½×${a}×${i}² ＋ ½×${b}×${j}² ${h?'＋':'−'} ${m}×${i}×${j} ＝ ${v} J`};}];
+  let n=0,score=0,cur;
+  const next=()=>{ cur=n<FIX.length?{...FIX[n]}:GEN[Math.floor(Math.random()*GEN.length)](); n++; render(); };
+  const render=()=>{ const inp=cur.opts?cur.opts.map((o,i)=>`<button class="opt" onclick="pick(${i})">${o}</button>`).join(''):`<input type="text" id="ans" placeholder="例如 5e-3 或 5×10^-3" style="width:70%"> ${cur.u} <div><button class="pri" id="go">送出</button></div>`;
+    $('panel').innerHTML=`<h2>計算闖關</h2><div class="score">第 ${n} 題　得分 ${score}</div><div class="q">${cur.q}</div>${inp}
+    <div><button id="show">看詳解</button><button id="nx">下一題 →</button></div><div id="res"></div>
+    <small>前 ${FIX.length} 題是課本立即練習，之後為隨機題目。科學記號可輸入 5e-3、5×10^-3；誤差 3% 內算正確。</small>`;
+    if(!cur.opts){ $('go').onclick=check; $('ans').onkeydown=e=>e.key==='Enter'&&check(); }
+    $('show').onclick=()=>$('res').innerHTML=`<div class="sol">📘 ${cur.s}</div>`; $('nx').onclick=next; };
+  const mark=ok=>{ if(ok&&!cur.done){score++;cur.done=1;} $('res').innerHTML=(ok?'<p class="ok">✔ 答對了！</p>':'<p class="no">✘ 再試試看，或按「看詳解」。</p>')+(ok?`<div class="sol">📘 ${cur.s}</div>`:''); document.querySelector('.score').textContent=`第 ${n} 題　得分 ${score}`; };
+  window.pick=i=>mark(i===cur.a);
+  const parse=s=>parseFloat(s.replace(/\s/g,'').replace(/π/g,'*3.14159').replace(/[×xX*]10\^?/,'e').replace(/⁻/g,'-').replace(/[－−]/g,'-'));
+  const check=()=>{ let v=parse($('ans').value); if(isNaN(v)) return $('res').innerHTML='<p class="no">請輸入數字</p>'; mark(Math.abs(v-cur.a)<=Math.abs(cur.a)*.03); };
+  next();
+  draw=T=>{ txt('🧮 計算闖關',400,110,44,'#1aa260'); txt('課本立即練習，之後隨機出題',400,175,22,'#455a64');
+    ['L ＝ N φ ／ I ＝ μ A N² ／ ℓ','M ＝ N₂ φ₁₂ ／ I₁ ＝ K √(L₁ L₂)','串聯：L₁ ＋ L₂ ± 2M','並聯：(L₁L₂ − M²) ／ (L₁ ＋ L₂ ∓ 2M)','W ＝ ½ L I²'].forEach((f,i)=>txt(f,400,250+i*50+Math.sin(T*2+i)*3,26,['#c62828','#6a1b9a','#ef6c00','#1565c0','#00838f'][i]));
+    txt(`得分：${score}`,400,530,22,'#1aa260'); };
+}}
+];
+const tabs=$('tabs'); MODES.forEach((m,i)=>{ const b=document.createElement('button'); b.textContent=m.name; b.onclick=()=>sel(i); tabs.appendChild(b); });
+function sel(i){ onDown=onMove=onUp=null; [...tabs.children].forEach((b,j)=>b.classList.toggle('on',j===i)); MODES[i].init(); }
+function loop(t){ ctx.fillStyle='#fdfaf3'; ctx.fillRect(0,0,W,H); try{draw(t/1000);}catch(e){console.error(e)} requestAnimationFrame(loop); }
+sel(0); requestAnimationFrame(loop);
+</script></body></html>
