@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6-4 電磁效應｜互動練習</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang TC","Noto Sans TC",sans-serif;background:#f4f1ea;color:#263238}
+header{background:#1aa260;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{margin:0;font-size:22px}header a{color:#fff}
+#tabs{display:flex;gap:6px;flex-wrap:wrap}
+#tabs button{background:#ffffff33;color:#fff;font-weight:bold}#tabs button.on{background:#fff;color:#1aa260}
+main{max-width:1180px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr 380px;gap:18px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.stage{background:#fdfaf3;border-radius:14px;box-shadow:0 2px 10px #0001;overflow:hidden}
+canvas{width:100%;display:block;touch-action:none}
+.panel{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px #0001}
+.panel h2{margin:0 0 6px;color:#1aa260}
+.analogy{background:#fff8e1;border-left:5px solid #ffb300;padding:10px 12px;border-radius:6px;margin:12px 0}
+.task{background:#e8f5e9;border-left:5px solid #1aa260;padding:10px 12px;border-radius:6px;margin:12px 0}
+.ext{display:inline-block;background:#ffd23f;color:#123a44;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:bold;margin-left:6px}
+.ok{color:#2e7d32}.no{color:#c62828}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:#eceff1;margin:3px}
+button.pri{background:#1aa260;color:#fff}button.sel{background:#1aa260;color:#fff}
+label{display:block;margin:10px 0 2px;font-weight:bold}input[type=range]{width:100%}input[type=text]{font:inherit;padding:6px 10px;border:1px solid #b0bec5;border-radius:8px}
+.formula{font-size:20px;text-align:center;background:#f5f5f5;border-radius:8px;padding:8px;margin:10px 0;line-height:1.7}
+.q{font-size:19px;line-height:1.7;background:#fafafa;border-radius:10px;padding:14px;margin:10px 0}
+.sol{background:#f1f8e9;border-radius:8px;padding:10px;margin-top:8px;line-height:1.8}
+.score{font-size:20px;font-weight:bold;color:#1aa260}
+small{color:#78909c}
+</style></head><body>
+<header><h1>👍 6-4 電磁效應</h1>
+<div id="tabs"></div><div><a href="animation.html">▶ 動畫</a>　<a href="../index.html">首頁</a></div></header>
+<main><div class="stage"><canvas id="cv" width="800" height="560"></canvas></div><div class="panel" id="panel"></div></main>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=800,H=560,$=id=>document.getElementById(id);
+const MU0=4*Math.PI*1e-7;
+function txt(s,x,y,size=20,color='#263238',align='center'){ctx.fillStyle=color;ctx.font=`bold ${size}px "PingFang TC",sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function sup(n){ return String(n).split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)]||(c==='-'?'⁻':c)).join(''); }
+function sci(v,d=3){ if(v===0) return '0'; const e=Math.floor(Math.log10(Math.abs(v))); if(e>=-2&&e<5) return (+v.toPrecision(d)).toString(); const m=+(v/10**e).toPrecision(d); return `${m}×10${sup(e)}`; }
+function pos(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]; }
+function arrow(x1,y1,x2,y2,col,w=3){ctx.strokeStyle=ctx.fillStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();const a=Math.atan2(y2-y1,x2-x1),h=8+w*2;ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-h*Math.cos(a-.4),y2-h*Math.sin(a-.4));ctx.lineTo(x2-h*Math.cos(a+.4),y2-h*Math.sin(a+.4));ctx.fill();}
+function magnetBar(cx,cy,len,h,flip=false){const L=flip?['N','#e8453c']:['S','#3d8bd9'],R=flip?['S','#3d8bd9']:['N','#e8453c'];
+ ctx.fillStyle=L[1];ctx.fillRect(cx-len/2,cy-h/2,len/2,h);ctx.fillStyle=R[1];ctx.fillRect(cx,cy-h/2,len/2,h);txt(L[0],cx-len/4,cy,h*.55,'#fff');txt(R[0],cx+len/4,cy,h*.55,'#fff');}
+let draw=()=>{}, onDown=null, onMove=null, onUp=null, mouse=null;
+cv.addEventListener('pointerdown',e=>onDown&&onDown(...pos(e)));
+cv.addEventListener('pointermove',e=>{ mouse=pos(e); onMove&&onMove(...mouse); });
+cv.addEventListener('pointerleave',()=>mouse=null);
+window.addEventListener('pointerup',()=>onUp&&onUp());
+
+
+const CI='#1a8c50',CBL='#1e6fb8',CF='#e06a1e';
+const rng=(id,name,min,max,step,val,unit)=>`<label>${name}：<span id="${id}v"></span> ${unit}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}">`;
+const val=id=>+$(id).value;
+const f3=v=>sci(+v.toPrecision(3));
+function line(...p){ctx.strokeStyle='#37474f';ctx.lineWidth=4;ctx.beginPath();p.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();}
+function disc(x,y,r,col,st){ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();if(st){ctx.strokeStyle=st;ctx.lineWidth=3;ctx.stroke();}}
+function pill(s,x,y,col,size=22){ctx.font=`bold ${size}px "PingFang TC",sans-serif`;const w=ctx.measureText(s).width+28;ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x-w/2,y-size*.85,w,size*1.7,10);ctx.fill();txt(s,x,y,size,'#fff');}
+// ⊙（out=true）／⊗
+function sym(x,y,out,r=16){disc(x,y,r,out?'#9ccc3c':'#35a7ec','#37474f');ctx.fillStyle=ctx.strokeStyle='#102027';if(out){ctx.beginPath();ctx.arc(x,y,r*.28,0,7);ctx.fill();}else{const k=r*.5;ctx.lineWidth=Math.max(2,r*.17);ctx.beginPath();ctx.moveTo(x-k,y-k);ctx.lineTo(x+k,y+k);ctx.moveTo(x+k,y-k);ctx.lineTo(x-k,y+k);ctx.stroke();}}
+// 圓形磁場圈；ccw=true 逆時針（畫面上）
+function ring(x,y,r,ccw,T,col=CBL){ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();for(let i=0;i<3;i++){const s=ccw?-1:1,a=s*T*.8+i*2.094,px=x+r*Math.cos(a),py=y+r*Math.sin(a),d=a+s*Math.PI/2;tri(px,py,d,col);}}
+function tri(x,y,d,col,h=9){ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x+h*Math.cos(d),y+h*Math.sin(d));ctx.lineTo(x+h*Math.cos(d+2.4),y+h*Math.sin(d+2.4));ctx.lineTo(x+h*Math.cos(d-2.4),y+h*Math.sin(d-2.4));ctx.fill();}
+// 小磁針：N（紅）指向角度 a（畫面座標）
+function needle(x,y,a,L=26){ctx.save();ctx.translate(x,y);ctx.rotate(a);[[1,'#e53935'],[-1,'#1e88e5']].forEach(([s,c])=>{ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(s*L,0);ctx.lineTo(0,L*.3);ctx.lineTo(0,-L*.3);ctx.fill();});disc(0,0,3,'#fff');ctx.restore();}
+const DIRS={up:['上 ↑',0,-1],down:['下 ↓',0,1],left:['左 ←',-1,0],right:['右 →',1,0],out:['流出 ⊙',0,0],in:['流入 ⊗',0,0]};
+const VEC={up:[0,1,0],down:[0,-1,0],left:[-1,0,0],right:[1,0,0],out:[0,0,1],in:[0,0,-1]};
+const crossDir=(a,b)=>{const [x,y,z]=VEC[a],[u,v,w]=VEC[b],q=[y*w-z*v,z*u-x*w,x*v-y*u];return Object.keys(VEC).find(k=>VEC[k].every((n,i)=>n===q[i]));};
+
+const MODES=[
+// ---------- 1 右手比讚 ----------
+{name:'① 右手比讚', init(){
+  $('panel').innerHTML=`<h2>安培右手定則</h2><div class="analogy">👍 右手比讚：<b>直的歸姆指，彎的歸四指</b>。直導線的電流是直的（姆指）；線圈的電流是彎的（四指）。</div>
+  <button class="md" data-m="w">直導線（⊙ ⊗）</button><button class="md" data-m="c">線圈</button>
+  <div class="q" id="q"></div><div id="op"></div><div id="res"></div>
+  <button id="flip">電流反向</button><button class="pri" id="nx">隨機出題 →</button><div class="score" id="sc"></div>
+  <div class="task" id="tk"></div>`;
+  let md='w',cur=1,ans=null,sc=0,n=0,P=[560,170],drag=false,seen=0,last=null;
+  const ask=()=>{ans=null;seen=0;last=null;$('res').innerHTML='';$('q').innerHTML=md==='w'?`電流<b>${cur>0?'流出 ⊙':'流入 ⊗'}</b>畫面，導線周圍的磁場是什麼方向？`:`線圈<b>正面</b>的電流方向${cur>0?'向下':'向上'}，N 極在哪一端？`;
+   $('op').innerHTML=(md==='w'?['逆時針 ↺','順時針 ↻']:['左端','右端']).map((s,i)=>`<button class="op">${s}</button>`).join('');
+   [...document.querySelectorAll('.op')].forEach((b,i)=>b.onclick=()=>{const ok=md==='w'?(i===0)===(cur>0):(i===1)===(cur>0);if(ans===null){n++;if(ok)sc++;}ans=ok;$('sc').textContent=`答對 ${sc}／${n}`;$('res').innerHTML=ok?`<p class="ok">✔ 正確！</p>`:`<p class="no">✘ 再用右手比一次：${md==='w'?'姆指對著電流方向（'+(cur>0?'朝自己':'朝畫面裡')+'），看四指往哪邊彎。':'四指順著正面電流（'+(cur>0?'向下':'向上')+'）握住線圈，看姆指指向哪邊。'}</p>`;});
+   $('tk').innerHTML=md==='w'?'🧭 任務：把小磁針拖著<b>繞導線一圈</b>，看 N 極（紅色）怎麼轉。<span id="fb"></span>':'🧲 答題後會顯示磁力線與 N、S 極，再按「電流反向」看看有什麼改變。<span id="fb"></span>';};
+  const mk=m=>{md=m;document.querySelectorAll('.md').forEach(b=>b.classList.toggle('sel',b.dataset.m===m));ask();};document.querySelectorAll('.md').forEach(b=>b.onclick=()=>mk(b.dataset.m));
+  $('flip').onclick=()=>{cur*=-1;ask();};$('nx').onclick=()=>{cur=Math.random()<.5?1:-1;mk(Math.random()<.5?'w':'c');};mk('w');
+  onDown=(x,y)=>{if(md==='w'&&Math.hypot(x-P[0],y-P[1])<40)drag=true;};onUp=()=>drag=false;
+  onMove=(x,y)=>{cv.style.cursor=md==='w'&&Math.hypot(x-P[0],y-P[1])<40?'grab':'default';if(!drag)return;const dx=x-400,dy=y-270,r=Math.max(70,Math.min(230,Math.hypot(dx,dy))),a=Math.atan2(dy,dx);P=[400+r*Math.cos(a),270+r*Math.sin(a)];if(last!==null){let d=a-last;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;seen+=d;}last=a;if(Math.abs(seen)>6&&$('fb'))$('fb').innerHTML='<p class="ok">✔ 繞完一圈！磁針永遠沿著圓的切線方向，這就是磁場「圍著導線轉」。</p>';};
+  draw=T=>{if(md==='w'){sym(400,270,cur>0,34);if(ans!==null)[80,130,185,235].forEach(r=>ring(400,270,r,cur>0,T));const dx=P[0]-400,dy=P[1]-270,a=Math.atan2(dy,dx)+(cur>0?-1:1)*Math.PI/2;disc(P[0],P[1],36,'#fffde7','#ffb300');needle(P[0],P[1],a,30);txt('↖ 拖曳磁針',P[0]+(P[0]>640?-90:95),P[1]+46,17,'#8d6e63');txt(cur>0?'電流流出 ⊙：姆指朝自己':'電流流入 ⊗：姆指朝畫面裡',400,530,22,cur>0?'#5b8c1a':CBL);}
+   else{const N=9,x0=230,dx=40,y=260,h=85;
+    for(let i=0;i<N;i++){const x=x0+i*dx;ctx.strokeStyle='#e0a878';ctx.lineWidth=6;ctx.beginPath();ctx.ellipse(x,y,15,h,0,Math.PI/2,Math.PI*1.5);ctx.stroke();}
+    ctx.fillStyle='rgba(176,190,197,.55)';ctx.fillRect(x0-40,y-60,N*dx+40,120);
+    if(ans!==null){const s=cur;for(const q of [-32,0,32]){arrow(s>0?170:630,y+q,s>0?640:160,y+q,CBL,3);}[[1,120],[1,170],[-1,120],[-1,170]].forEach(([u,e])=>{ctx.strokeStyle=CBL;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(630,y+u*36);ctx.bezierCurveTo(780,y+u*e*1.25,20,y+u*e*1.25,170,y+u*36);ctx.stroke();const my=y+u*(36*.25+e*1.25*.75);tri(400,my,s>0?Math.PI:0,CBL,11);});
+     pill('N',s>0?690:110,y,'#e53935',38);pill('S',s>0?110:690,y,'#1e88e5',38);}
+    for(let i=0;i<N;i++){const x=x0+i*dx;ctx.strokeStyle='#d9822b';ctx.lineWidth=7;ctx.beginPath();ctx.ellipse(x,y,15,h,0,-Math.PI/2,Math.PI/2);ctx.stroke();const u=((T*.6+i*.1)%1)*2-1;const a=u*Math.PI/2*cur;disc(x+15*Math.cos(a),y+h*Math.sin(a),5,CI);tri(x+15,y+4*cur,cur*Math.PI/2,CI,11);}
+    txt(`綠色箭頭：線圈正面（靠近你）的電流${cur>0?'向下':'向上'}`,400,470,21,CI);txt(ans===null?'先用右手四指順著電流握住線圈，再作答':'姆指指向 N 極；線圈外部磁力線由 N 回到 S',400,510,19,'#607d8b');}};
+}},
+// ---------- 2 雙導線 ----------
+{name:'② 雙導線拔河', init(){
+  $('panel').innerHTML=`<h2>兩條載流導線</h2><div class="analogy">🪢 電流<b>同向相吸、反向相斥</b>；導線被推向磁力線較疏的一側。</div>
+  ${rng('i1','電流 I₁',1,1000,1,10,'A')}${rng('i2','電流 I₂',1,1000,1,3,'A')}${rng('l','導線長度 ℓ',.1,10,.1,5,'m')}${rng('d','距離 d',.05,2,.05,2,'m')}
+  <button id="op">切換 I₂ 方向</button><button id="ex">載入範例 6-22</button>
+  <div class="formula" id="out" style="font-size:16px"></div>
+  <div class="task">🎯 任務（立即練習 6-22）：ℓ＝10 m、d＝5 cm，其中一條的電流是另一條的 <b>10 倍</b>，讓作用力等於 <b>4 N</b>。<div id="fb"></div></div>
+  <small>假設兩導線在真空或空氣中，μ ＝ 4π×10⁻⁷ H/m。公式適用於長直導線（ℓ 遠大於 d）。</small>`;
+  let s=1;$('op').onclick=()=>s*=-1;const set=o=>Object.entries(o).forEach(([k,v])=>$(k).value=v);$('ex').onclick=()=>{set({i1:10,i2:3,l:5,d:2});s=1;};
+  draw=T=>{const [a,b,l,d]=['i1','i2','l','d'].map(k=>{const v=val(k);$(k+'v').textContent=k==='d'&&v<1?`${v}（${Math.round(v*100)} cm）`:v;return v;});const F=MU0*l*a*b/(2*Math.PI*d);
+   $('out').innerHTML=`F ＝ 2×10⁻⁷ × ${l} × ${a} × ${b} ／ ${d}<br>＝ <b>${sci(F)} N</b>（${s>0?'相吸':'相斥'}）`;
+   const g=70+75*d/2,cy=235,y1=cy-g,y2=cy+g,w=180+l*36,x0=400-w/2;
+   [[y1,1,a,'I₁'],[y2,s,b,'I₂']].forEach(([y,dir,I,nm])=>{ctx.fillStyle='#90a4ae';ctx.beginPath();ctx.roundRect(x0,y-9,w,18,9);ctx.fill();for(let i=0;i<8;i++){const u=((T*.15*dir+i/8)%1+1)%1;disc(x0+8+u*(w-16),y,4,'#c6ff9a');}arrow(400-dir*50,y,400+dir*50,y,CI,5);txt(`${nm} ＝ ${I} A`,735,y,19,CI);});
+   // 磁場符號：導線上方 ⊙（電流向右）、下方 ⊗
+   for(let i=0;i<5;i++){const x=400+(i-2)*w/5.4;sym(x,y1-30,true,12);sym(x,y2+30,s<0,12);if(s>0){const m=.5+.5*Math.sin(T*1.5),e=12+10*m;ctx.globalAlpha=1-.75*m;sym(x,y1+e+16,false,12);sym(x,y2-e-16,true,12);ctx.globalAlpha=1;}else{sym(x,y1+30,false,12);sym(x,y2-30,false,12);}}
+   const f=Math.min(1,.45+.12*Math.max(0,Math.log10(F/1e-6))),L=60*f,o=s>0?1:-1;[[y1,o],[y2,-o]].forEach(([y,q])=>{const x=x0-26;arrow(x,y-q*L/2,x,y+q*L/2,CF,9);});
+   pill(s>0?'中間抵消變疏 → 相吸':'中間相加變密 → 相斥',400,455,s>0?CI:'#e53935',22);txt(`F ＝ ${sci(F)} N`,400,512,32,CF);
+   const hi=Math.max(a,b),lo=Math.min(a,b);$('fb').innerHTML=l===10&&d===.05&&Math.abs(F-4)<.05&&Math.abs(hi/lo-10)<.05?'<p class="ok">✔ 成功！100 A 和 1000 A。</p>':(l===10&&d===.05?`<p>現在電流是 ${f3(hi/lo)} 倍、F ＝ ${sci(F)} N</p>`:'');};
+}},
+// ---------- 3 左手判斷台 ----------
+{name:'③ 左手判斷台', init(){
+  $('panel').innerHTML=`<h2>弗萊明左手定則</h2><div class="analogy">✋ 左手三指互相垂直：<b style="color:${CF}">姆指 F（力）</b>、<b style="color:${CBL}">食指 B（磁）</b>、<b style="color:${CI}">中指 I（電）</b>。</div>
+  <button class="st" data-b="right" data-i="out">圖 6-32</button><button class="st" data-b="right" data-i="in">圖 6-33</button><button class="st" data-b="down" data-i="out">範例 6-24</button><button class="st" data-b="right" data-i="up">立即練習 6-24</button><button class="pri" id="nx">隨機出題</button>
+  <div class="q" id="q"></div><div id="op"></div><div id="res"></div><div class="score" id="sc">答對 0／0</div>
+  <small>受力方向 ＝ 電流方向與磁場方向都垂直的那一個方向。</small>`;
+  let B='right',I='out',F,done,sc=0,n=0;const set=(b,i)=>{B=b;I=i;F=crossDir(i,b);done=null;$('res').innerHTML='';$('q').innerHTML=`磁場向<b>${DIRS[B][0]}</b>，電流<b>${DIRS[I][0]}</b>，導線受力往哪個方向？`;
+   $('op').innerHTML=Object.keys(DIRS).map(k=>`<button class="op" data-k="${k}">${k==='out'?'出 ⊙':k==='in'?'入 ⊗':DIRS[k][0]}</button>`).join('');document.querySelectorAll('.op').forEach(b=>b.onclick=()=>{const ok=b.dataset.k===F;if(done===null){n++;if(ok)sc++;}done=ok;$('sc').textContent=`答對 ${sc}／${n}`;$('res').innerHTML=ok?`<p class="ok">✔ 正確！食指朝${DIRS[B][0]}、中指朝${I==='out'?'自己':I==='in'?'畫面裡':DIRS[I][0]}，姆指就朝${F==='out'?'自己 ⊙':F==='in'?'畫面裡 ⊗':DIRS[F][0]}。</p>`:'<p class="no">✘ 再擺一次左手：先對準食指（磁場），再轉動手腕讓中指對準電流。</p>';});};
+  document.querySelectorAll('.st').forEach(b=>b.onclick=()=>set(b.dataset.b,b.dataset.i));$('nx').onclick=()=>{const b=['up','down','left','right'][Math.floor(Math.random()*4)],h=b==='left'||b==='right';const c=['out','in',...(h?['up','down']:['left','right'])];set(b,c[Math.floor(Math.random()*4)]);};set('right','out');
+  const mag=(x,y,n)=>{ctx.fillStyle=n==='N'?'#e8453c':'#3d8bd9';ctx.beginPath();ctx.roundRect(x-55,y-55,110,110,10);ctx.fill();txt(n,x,y+3,56,'#fff');};
+  draw=T=>{const cx=400,cy=250,[,bx,by]=DIRS[B],R=195;mag(cx-bx*R,cy-by*R,'N');mag(cx+bx*R,cy+by*R,'S');
+   for(let i=-2;i<=2;i++){const ox=by*i*24,oy=bx*i*24;arrow(cx-bx*130+ox,cy-by*130+oy,cx+bx*126+ox,cy+by*126+oy,'#64b5f6',2.5);}
+   const mv=done?Math.min(1,.5+.5*Math.sin(T*3))*16:0,fx=DIRS[F][1],fy=DIRS[F][2],x=cx+fx*mv,y=cy+fy*mv;
+   if(I==='out'||I==='in'){sym(x,y,I==='out',28);}else{const [,ix,iy]=DIRS[I];ctx.strokeStyle='#78909c';ctx.lineWidth=20;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-ix*95,y-iy*95);ctx.lineTo(x+ix*95,y+iy*95);ctx.stroke();arrow(x-ix*60,y-iy*60,x+ix*75,y+iy*75,'#a5f08c',6);}
+   if(done){if(F==='out'||F==='in'){disc(cx+70,cy-70,34,'#fff',CF);sym(cx+70,cy-70,F==='out',20);txt('F',cx+122,cy-70,30,CF);}else{arrow(x+fx*34,y+fy*34,x+fx*112,y+fy*112,CF,11);txt('F',x+fx*88+(fy?32:0),y+fy*88-(fx?34:0),32,CF);}}
+   // 三指方向表
+   [['姆指 F',done?DIRS[F][0]:'？',CF],['食指 B',DIRS[B][0],CBL],['中指 I',DIRS[I][0],CI]].forEach(([a,b,c],i)=>{const X=150+i*250;ctx.fillStyle=c;ctx.beginPath();ctx.roundRect(X-105,512,210,38,10);ctx.fill();txt(`${a}：${b}`,X,532,20,'#fff');});};
+}},
+// ---------- 4 斜放導體 ----------
+{name:'④ 斜放導體', init(){
+  $('panel').innerHTML=`<h2>F ＝ BℓI sinθ</h2><div class="analogy">🥅 像拿網子攔風：正對著風攔最多，順著風就攔不到。只有<b>垂直磁場</b>的 ℓ sinθ 才有效。</div>
+  ${rng('B','磁通密度 B',.1,5,.1,.5,'T')}${rng('l','導體長度 ℓ',10,100,5,40,'cm')}${rng('i','電流 I',1,40,1,30,'A')}${rng('t','夾角 θ',0,90,1,60,'度')}
+  <button id="e1">載入範例 6-23</button><div class="formula" id="out" style="font-size:17px"></div>
+  <div class="task">🎯 任務（立即練習 6-23）：ℓ＝50 cm、I＝20 A、B＝4 T、夾角 30 度，受力是多少？設定好就知道！<div id="fb"></div></div><small>也可以直接在左邊拖曳導體的上端來改變角度。</small>`;
+  $('e1').onclick=()=>Object.entries({B:.5,l:40,i:30,t:90}).forEach(([k,v])=>$(k).value=v);let dg=false;const A=[150,345];
+  onDown=(x,y)=>{const a=val('t')*Math.PI/180,L=90+val('l')*1.7;dg=Math.hypot(x-A[0]-L*Math.cos(a),y-A[1]+L*Math.sin(a))<45;};onUp=()=>dg=false;onMove=(x,y)=>{if(dg)$('t').value=Math.max(0,Math.min(90,Math.round(Math.atan2(A[1]-y,x-A[0])*180/Math.PI)));};
+  draw=T=>{const B=val('B'),l=val('l'),I=val('i'),t=val('t');[['B',B],['l',l],['i',I],['t',t]].forEach(([k,v])=>$(k+'v').textContent=v);const a=t*Math.PI/180,F=B*l/100*I*Math.sin(a),Fm=B*l/100*I,L=90+l*1.7;
+   $('out').innerHTML=`F ＝ ${B} × ${l/100} × ${I} × sin${t}°<br>＝ <b>${F<1e-9?0:f3(F)} N</b>`;
+   for(let i=0;i<7;i++)arrow(40,75+i*45,460,75+i*45,'#90caf9',2.5);txt('B',478,75,24,CBL);const ex=A[0]+L*Math.cos(a),ey=A[1]-L*Math.sin(a);
+   ctx.fillStyle='rgba(255,213,79,.35)';ctx.beginPath();ctx.moveTo(...A);ctx.lineTo(ex,ey);ctx.lineTo(ex,A[1]);ctx.fill();ctx.setLineDash([7,6]);ctx.strokeStyle='#e53935';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(...A);ctx.lineTo(Math.max(ex,A[0]+70),A[1]);ctx.stroke();ctx.setLineDash([]);if(t>0){ctx.strokeStyle=CF;ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(ex,A[1]);ctx.lineTo(ex,ey);ctx.stroke();txt(`ℓ sinθ ＝ ${f3(l*Math.sin(a))} cm`,ex+14,(A[1]+ey)/2+4,19,CF,'left');}
+   ctx.lineCap='round';ctx.strokeStyle='#78909c';ctx.lineWidth=16;ctx.beginPath();ctx.moveTo(...A);ctx.lineTo(ex,ey);ctx.stroke();for(let i=0;i<6;i++){const u=(T*.25+i/6)%1;disc(A[0]+(ex-A[0])*u,A[1]+(ey-A[1])*u,4,'#c6ff9a');}disc(ex,ey,12,'#fff','#ffb300');ctx.strokeStyle='#5d4037';ctx.lineWidth=3;ctx.beginPath();ctx.arc(...A,46,-a,0);ctx.stroke();txt(`θ ＝ ${t}°`,A[0]-60,A[1]+28,20,'#5d4037');
+   const ox=540,oy=345,w=220,h=250;arrow(ox,oy,ox+w+18,oy,'#37474f',2.5);arrow(ox,oy,ox,oy-h-22,'#37474f',2.5);txt('F（N）',ox+34,oy-h-30,17);[0,30,60,90].forEach(q=>txt(q+'°',ox+w*q/90,oy+20,15,'#78909c'));txt(f3(Fm),ox-26,oy-h,16,'#78909c');txt(f3(Fm/2),ox-26,oy-h/2,16,'#78909c');ctx.strokeStyle=CF;ctx.lineWidth=4;ctx.beginPath();for(let q=0;q<=90;q+=2)ctx.lineTo(ox+w*q/90,oy-h*Math.sin(q*Math.PI/180));ctx.stroke();disc(ox+w*t/90,oy-h*Math.sin(a),9,'#e53935');
+   txt(`F ＝ ${F<1e-9?0:f3(F)} N`,400,440,34,CF);txt(t===90?'導體與磁場垂直：受力最大':t===0?'導體與磁場平行：不受力':`受力是最大值的 ${f3(Math.sin(a)*100)}%`,400,490,22,'#455a64');txt(t===0?'':'電流往上端流、磁場向右 → 受力流入畫面 ⊗',400,528,18,'#78909c');
+   $('fb').innerHTML=B===4&&l===50&&I===20&&t===30?'<p class="ok">✔ F ＝ 4 × 0.5 × 20 × ½ ＝ 20 N。</p>':'';};
+}},
+// ---------- 5 計算闖關 ----------
+{name:'⑤ 計算闖關', init(){
+  const Rn=(a,b,s=1)=>Math.round((a+Math.random()*(b-a))/s)*s, one=a=>a[Math.floor(Math.random()*a.length)];
+  const FIX=[
+    {q:'【立即練習 6-22(1)】真空中兩平行導線長 10 公尺，相距 5 公分，其中一條的電流是另一條的 10 倍，產生 4 牛頓的作用力。<b>較小</b>的電流是多少？',a:100,u:'A',s:'4 ＝ 2×10⁻⁷ × 10 × I × 10I ／ 0.05 ＝ 4×10⁻⁴ I²，I² ＝ 10⁴，I ＝ 100 A'},
+    {q:'【立即練習 6-22(2)】承上題，<b>較大</b>的電流是多少？',a:1000,u:'A',s:'10 × 100 ＝ 1000 A'},
+    {q:'【立即練習 6-23】導體長 50 公分，通以 20 A，置於 4 特斯拉的均勻磁場，與磁場夾角 30 度，受力為多少？',a:20,u:'N',s:'F ＝ BℓI sinθ ＝ 4 × 0.5 × 20 × 0.5 ＝ 20 N'},
+    {q:'【立即練習 6-24(1)】導體與磁場垂直，ℓ ＝ 4 公尺，電流 6 A，磁通密度 0.5 特斯拉，受力為多少？',a:12,u:'N',s:'F ＝ BℓI ＝ 0.5 × 4 × 6 ＝ 12 N'},
+    {q:'【立即練習 6-24(2)】承上題，N 極在左、S 極在右，電流向上，作用力方向為何？',opts:['向左','向右','流出紙面 ⊙','流入紙面 ⊗'],a:3,s:'食指（磁場）朝右、中指（電流）朝上，姆指朝紙面裡，所以是 ⊗。'},
+    {q:'【隨堂練習 1】弗萊明左手定則中，食指、中指、姆指依序代表什麼方向？',opts:['磁場、電流、受力','電流、磁場、受力','受力、磁場、電流','磁場、受力、電流'],a:0,s:'食指 B（磁場）、中指 I（電流）、姆指 F（受力）。'},
+    {q:'【隨堂練習 2】使用安培右手定則時，若姆指方向為電流方向，則四指捲曲方向為？',opts:['電流方向','磁場方向','受力方向'],a:1,s:'長直導線：姆指是電流，四指是磁場。'},
+    {q:'【隨堂練習 3】同上題，若四指捲曲方向為電流方向，則姆指方向為？',opts:['電流方向','受力方向','磁場方向（N 極）'],a:2,s:'線圈：四指是電流，姆指是磁場方向，指向 N 極。'},
+    {q:'【隨堂練習 4】真空中兩條載流平行導線，I₁ ＝ 3 A、I₂ ＝ 2 A，相距 10 公分，導線長 20 公分，兩導線間作用力為多少？',a:2.4e-6,u:'N',s:'F ＝ 2×10⁻⁷ × 0.2 × 3 × 2 ／ 0.1 ＝ 2.4×10⁻⁶ N'},
+    {q:'【隨堂練習 5】磁通密度 2 特斯拉的磁場中，長 50 公分的導線通以 10 A，與磁場夾角 30 度，受力為多少？',a:5,u:'N',s:'F ＝ 2 × 0.5 × 10 × 0.5 ＝ 5 N'}];
+  const GEN=[
+    ()=>{const l=Rn(1,10),d=one([5,10,20,50]),a=Rn(5,50,5),b=Rn(5,50,5),F=2e-7*l*a*b/(d/100);return{q:`真空中兩平行導線長 ${l} 公尺，相距 ${d} 公分，電流分別為 ${a} A 與 ${b} A，作用力為多少？`,a:F,u:'N',s:`F ＝ 2×10⁻⁷ × ${l} × ${a} × ${b} ／ ${d/100} ＝ ${sci(F)} N`};},
+    ()=>{const k=one([2,3,4]),w=one([['兩導線的電流都變成','倍',k*k,'F 與 I₁ × I₂ 成正比'],['兩導線的距離變成','倍',1/k,'F 與 d 成反比'],['兩導線的長度都變成','倍',k,'F 與 ℓ 成正比']]);return{q:`其他條件不變，${w[0]} ${k} ${w[1]}，作用力變成原來的幾倍？（可輸入小數）`,a:w[2],u:'倍',s:`${w[3]}，所以是 ${f3(w[2])} 倍。`};},
+    ()=>{const B=Rn(.2,3,.1),l=Rn(10,100,10),I=Rn(2,30),t=one([30,90]),F=B*l/100*I*(t===30?.5:1);return{q:`磁通密度 ${f3(B)} T 的磁場中，長 ${l} 公分的導體通以 ${I} A，與磁場夾角 ${t} 度，受力為多少？`,a:F,u:'N',s:`F ＝ ${f3(B)} × ${l/100} × ${I} × sin${t}° ＝ ${f3(F)} N`};},
+    ()=>{const B=one([.5,1,2]),l=one([20,40,50]),I=Rn(2,20),F=B*l/100*I;return{q:`長 ${l} 公分的導體與 ${B} T 的磁場垂直，受力 ${f3(F)} N，電流為多少？`,a:I,u:'A',s:`I ＝ F ／ (Bℓ) ＝ ${f3(F)} ／ (${B} × ${l/100}) ＝ ${I} A`};},
+    ()=>{const b=one(['up','down','left','right']),i=one(['out','in']),F=crossDir(i,b),K=['up','down','left','right'];return{q:`磁場方向向${DIRS[b][0]}，導線電流${DIRS[i][0]}，導線受力方向為何？`,opts:K.map(k=>'向'+DIRS[k][0]),a:K.indexOf(F),s:`左手食指朝${DIRS[b][0]}、中指朝${i==='out'?'自己':'紙面裡'}，姆指朝${DIRS[F][0]}。`};}];
+  let n=0,score=0,cur;
+  const next=()=>{ cur=n<FIX.length?{...FIX[n]}:GEN[Math.floor(Math.random()*GEN.length)](); n++; render(); };
+  const render=()=>{ const inp=cur.opts?cur.opts.map((o,i)=>`<button class="opt" onclick="pick(${i})">${o}</button>`).join(''):`<input type="text" id="ans" placeholder="例如 5e-3 或 5×10^-3" style="width:70%"> ${cur.u} <div><button class="pri" id="go">送出</button></div>`;
+    $('panel').innerHTML=`<h2>計算闖關</h2><div class="score">第 ${n} 題　得分 ${score}</div><div class="q">${cur.q}</div>${inp}
+    <div><button id="show">看詳解</button><button id="nx">下一題 →</button></div><div id="res"></div>
+    <small>前 ${FIX.length} 題是課本立即練習與隨堂練習，之後為隨機題目。科學記號可輸入 5e-3、5×10^-3；誤差 3% 內算正確。</small>`;
+    if(!cur.opts){ $('go').onclick=check; $('ans').onkeydown=e=>e.key==='Enter'&&check(); }
+    $('show').onclick=()=>$('res').innerHTML=`<div class="sol">📘 ${cur.s}</div>`; $('nx').onclick=next; };
+  const mark=ok=>{ if(ok&&!cur.done){score++;cur.done=1;} $('res').innerHTML=(ok?'<p class="ok">✔ 答對了！</p>':'<p class="no">✘ 再試試看，或按「看詳解」。</p>')+(ok?`<div class="sol">📘 ${cur.s}</div>`:''); document.querySelector('.score').textContent=`第 ${n} 題　得分 ${score}`; };
+  window.pick=i=>mark(i===cur.a);
+  const parse=s=>parseFloat(s.replace(/\s/g,'').replace(/π/g,'*3.14159').replace(/[×xX*]10\^?/,'e').replace(/⁻/g,'-').replace(/[－−]/g,'-'));
+  const check=()=>{ let v=parse($('ans').value); if(isNaN(v)) return $('res').innerHTML='<p class="no">請輸入數字</p>'; mark(Math.abs(v-cur.a)<=Math.abs(cur.a)*.03); };
+  next();
+  draw=T=>{ txt('🧮 計算闖關',400,110,44,'#1aa260'); txt('課本立即練習與隨堂練習，之後隨機出題',400,175,22,'#455a64');
+    ['右手比讚：直的歸姆指，彎的歸四指','兩導線：同向相吸、反向相斥','F ＝ μ ℓ I₁ I₂ ／ (2πd)','左手：姆指力、食指磁、中指電','F ＝ B ℓ I sinθ'].forEach((f,i)=>txt(f,400,250+i*50+Math.sin(T*2+i)*3,26,['#c62828','#6a1b9a','#ef6c00','#1565c0','#00838f'][i]));
+    txt(`得分：${score}`,400,530,22,'#1aa260'); };
+}}
+];
+const tabs=$('tabs'); MODES.forEach((m,i)=>{ const b=document.createElement('button'); b.textContent=m.name; b.onclick=()=>sel(i); tabs.appendChild(b); });
+function sel(i){ onDown=onMove=onUp=null; [...tabs.children].forEach((b,j)=>b.classList.toggle('on',j===i)); MODES[i].init(); }
+function loop(t){ ctx.fillStyle='#fdfaf3'; ctx.fillRect(0,0,W,H); try{draw(t/1000);}catch(e){console.error(e)} requestAnimationFrame(loop); }
+sel(0); requestAnimationFrame(loop);
+</script></body></html>
